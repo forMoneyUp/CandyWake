@@ -50,6 +50,7 @@ class WakeConfigRepository(
             } finally {
                 credentials.clearPrivateKey(deviceId)
             }
+            credentials.forgetEndpoint(deviceId)
             true
         }
 

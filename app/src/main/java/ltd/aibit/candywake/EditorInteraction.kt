@@ -2,7 +2,7 @@ package ltd.aibit.candywake
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
-import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.*
 import ltd.aibit.candywake.util.SecurityUtils
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.wake.*
@@ -635,78 +635,33 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
          */
         if (wakeProgramScanning || pendingScan != null || authController.current != null) return
 
-        // 1. 必须先填写路由地址
-        if (routerHost.trim().isBlank()) {
-            wakeProgramScanResult = WakeProgramScanResult.Problem(SshIssue.InvalidConfig(SshConfigError.HOST_MISSING))
-            return
-        }
-
-
-        val keyUriSnapshot = privateKeyUri
-        val passwordSnapshot = sshPassword
-        val editingIdSnapshot = editingDeviceId
-        val deviceIdSnapshot = privateKeyDeviceId
-
+        val uri = privateKeyUri
+        val typed = sshPassword.takeIf { it.isNotBlank() }
+        val deviceId = privateKeyDeviceId
+        wakeProgramScanResult = null
         scan.launch {
-            var phase = SshPhase.PRIVATE_KEY_READ
-            try {
-                var credentialIssue: SshIssue? = null
-                val password: String?
-                val privateKeyBytes: ByteArray?
-
-                if (scanConfig.sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
-                    password = null
-                    privateKeyBytes = context.readSshPrivateKey(keyUriSnapshot)
-                } else {
-                    privateKeyBytes = null
-                    phase = SshPhase.CREDENTIAL_READ
-                    password = passwordSnapshot.takeIf { it.isNotBlank() }
-                        ?: editingIdSnapshot?.let {
-                            wakeAuthenticator.getPassword(it) { issue -> credentialIssue = issue }
-                        }
-                }
-
-                phase = SshPhase.SCAN
-                val session = ScanAuthSession(
-                    config = scanConfig,
-                    passwordOverride = password,
-                    privateKeyBytes = privateKeyBytes,
-                    deviceId = deviceIdSnapshot
-                )
-
-                wakeProgramScanResult = null
-
-                credentialIssue?.let {
-                    showScanAuthenticationState(session, WakeProgramScanResult.Problem(it))
-                    return@launch
-                }
-                // 统一检查当前扫描操作提供的 SSH 认证材料
-                when (val preparation =
-                    wakeAuthenticator.authenticate(
-                        config = scanConfig,
-                        password = password,
-                        privateKeyBytes = privateKeyBytes
-                    )
-                ) {
-                    is WakeAuthenticator.Result.Ready -> {
-                        continueWakeProgramScan(session)
+            var session = ScanAuthSession(scanConfig, deviceId = deviceId)
+            var response: WakeProgramScanResult? = null
+            val issue = withContext(Dispatchers.IO) {
+                wakeAuthenticator.tryHosts(scanConfig, remember = false) { endpoint ->
+                    session = ScanAuthSession(endpoint, deviceId = deviceId)
+                    if (host.executor.sshNeedsLocalNetworkPermission(endpoint.routerHost))
+                        return@tryHosts SshIssue.LocalNetworkPermissionDenied
+                    val client = OpenWrtSshClient(context)
+                    wakeAuthenticator.tryCredentials(endpoint, typed, uri) { password, key ->
+                        val result = client.scanWakePrograms(endpoint, password, key)
+                        response = result
+                        val failure = (result as? WakeProgramScanResult.Problem)?.issue
+                        if (failure is SshIssue.HostKey)
+                            session = session.copy(passwordOverride = password, privateKeyBytes = key?.copyOf())
+                        failure
                     }
-
-                    is WakeAuthenticator.Result.Problem -> {
-                        showScanAuthenticationState(session, WakeProgramScanResult.Problem(
-                            preparation.issue
-                        ))
-                    }
-
                 }
-            } catch (e: java.util.concurrent.CancellationException) {
-
-                throw e
-            } catch (e: Exception) {
-
-                wakeProgramScanResult = WakeProgramScanResult.Problem(
-                    classifySshFailure(e, phase, if (phase == SshPhase.PRIVATE_KEY_READ) SshAuthMethod.PRIVATE_KEY else SshAuthMethod.PASSWORD)
-                )
+            }
+            when (issue) {
+                SshIssue.LocalNetworkPermissionDenied -> requestScanPermission { startWakeProgramScan(scanConfig) }
+                null -> applyScanResult(session, checkNotNull(response))
+                else -> applyScanResult(session, WakeProgramScanResult.Problem(issue))
             }
         }
     }

@@ -591,7 +591,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                         break
                     }
                     val current = executor.execute(target, route.network, beforeDispatch)
-                    if (attempt < MAX_EXECUTION_ATTEMPTS && retryable(current, run.dispatchStarted)) {
+                    if (target.alternateHosts.isEmpty() && attempt < MAX_EXECUTION_ATTEMPTS && retryable(current, run.dispatchStarted)) {
                         ScheduleTrace.event("execute_retry") {
                             "id=${ScheduleTrace.ticket(ticket.id)} attempt=$attempt " +
                                 "reason=${retryReason(current)}"

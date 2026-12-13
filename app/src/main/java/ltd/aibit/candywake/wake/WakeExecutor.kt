@@ -58,7 +58,8 @@ class WakeExecutor(
         data class SshProblem(
             val issue: SshIssue,
             val password: String = "",
-            val privateKeyBytes: ByteArray? = null
+            val privateKeyBytes: ByteArray? = null,
+            val endpoint: WakeConfig? = null
         ) : Result {
             override fun toString(): String = "SshProblem(issue=$issue)"
         }
@@ -217,47 +218,29 @@ class WakeExecutor(
         network: Network?,
         beforeSend: (suspend () -> Unit)?
     ): Result {
-        val ready = when (val auth = authenticator.authenticate(config)) {
-            is WakeAuthenticator.Result.Problem -> return Result.SshProblem(auth.issue)
-            is WakeAuthenticator.Result.Ready -> auth
+        var current = config
+        var outcome: Result? = null
+        val problem = authenticator.tryHosts(config, remember = true) { endpoint ->
+            current = endpoint
+            if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim()))
+                return@tryHosts SshIssue.LocalNetworkPermissionDenied
+            val client = OpenWrtSshClient(appContext, network)
+            authenticator.tryCredentials(endpoint) { password, key ->
+                val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
+                    else client.wakeWithPrivateKey(endpoint, key, beforeSend)
+                val issue = (result as? SshExecutionResult.Problem)?.issue
+                outcome = mapSshResult(result, password.orEmpty(),
+                    if (issue is SshIssue.HostKey) key?.copyOf() else key)
+                issue
+            }
         }
-        if (config.routerHost.isBlank()) {
-            return Result.SshProblem(SshIssue.InvalidConfig(SshConfigError.HOST_MISSING))
-        }
-
-        if (config.sshUsername.isBlank()) {
-            return Result.SshProblem(SshIssue.InvalidConfig(SshConfigError.USERNAME_MISSING))
-        }
-        if (
-            sshNeedsLocalNetworkPermission(config.routerHost.trim())
-        ) {
-            return Result.NeedLocalNetworkPermission { execute(config, network, beforeSend) }
-        }
-        /*
-         * 一个执行过程只创建一个 SSH Client。
-         *
-         * OpenWrtSshClient 内部会在每次 wake 完成后
-         * disconnect Session / Channel，因此这里不需要
-         * Singleton 或连接池。
-         */
-        val client =
-            OpenWrtSshClient(appContext, network)
-
-        return if (config.sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
-            val uri = ready.privateKeyUri
-            if (uri.isNullOrBlank()) return Result.SshProblem(SshIssue.MissingCredential(SshAuthMethod.PRIVATE_KEY))
-            val bytes = try {
-                appContext.readSshPrivateKey(uri)
-            } catch (error: Exception) {
-                ensureOperationActive()
-                return Result.SshProblem(classifySshFailure(error, SshPhase.PRIVATE_KEY_READ, SshAuthMethod.PRIVATE_KEY))
-            } ?: return Result.SshProblem(SshIssue.PrivateKeyFailure("Unavailable", SshPhase.PRIVATE_KEY_READ,
-                ltd.aibit.candywake.ssh.SshFailureReason.UNAVAILABLE))
-            mapSshResult(client.wakeWithPrivateKey(config, bytes, beforeSend), privateKeyBytes = bytes)
-        } else {
-            val password = ready.password
-            if (password.isNullOrBlank()) return Result.SshProblem(SshIssue.MissingCredential(SshAuthMethod.PASSWORD))
-            mapSshResult(client.wake(config, password, beforeSend), password = password)
+        return when (problem) {
+            null -> checkNotNull(outcome)
+            SshIssue.LocalNetworkPermissionDenied -> Result.NeedLocalNetworkPermission {
+                execute(config, network, beforeSend)
+            }
+            else -> ((outcome as? Result.SshProblem)?.takeIf { it.issue === problem }
+                ?: Result.SshProblem(problem)).copy(endpoint = current)
         }
     }
 

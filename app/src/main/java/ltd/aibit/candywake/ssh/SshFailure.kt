@@ -22,6 +22,12 @@ internal fun isSshAuthenticationFailure(error: Throwable): Boolean =
             )
     }
 
+internal fun SshIssue?.canTryNextHost() = when (this) {
+    is SshIssue.Timeout -> phase == SshPhase.CONNECT
+    is SshIssue.ConnectionFailed -> phase == SshPhase.CONNECT
+    else -> false
+}
+
 /** 原始异常及其 message 不进入结果，避免包含用户名、口令或私钥内容。 */
 internal fun classifySshFailure(
     error: Exception,

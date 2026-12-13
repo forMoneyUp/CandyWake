@@ -42,6 +42,11 @@ internal fun resolveWakeRoute(context: Context, target: WakeConfig): WakeRoute {
         return WakeRoute(findLanNetwork(manager), WakeNetworkRequirement.LAN)
     }
 
+    // Let Android apply per-destination VPN/split routes. Never pin the backup
+    // endpoints to the network chosen for the first address.
+    if (target.alternateHosts.isNotEmpty() ||
+        manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
+        return WakeRoute(null, WakeNetworkRequirement.UNBOUND)
     val host = parseLiteral(target.routerHost)
     if (host?.isLoopbackAddress == true) return WakeRoute(null, WakeNetworkRequirement.UNBOUND)
     if (host != null && (host.isSiteLocalAddress || host.isLinkLocalAddress)) {

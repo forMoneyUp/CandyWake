@@ -78,23 +78,13 @@ private fun sshFault(issue: SshIssue): Finding {
 private suspend fun inspectSsh(
     context: Context, config: WakeConfig, client: OpenWrtSshClient, authenticator: WakeAuthenticator
 ): WakeProgramScanResult {
-    val auth = when (val result = authenticator.authenticate(config)) {
-        is WakeAuthenticator.Result.Problem -> return WakeProgramScanResult.Problem(result.issue)
-        is WakeAuthenticator.Result.Ready -> result
+    var result: WakeProgramScanResult? = null
+    val issue = authenticator.tryCredentials(config) { password, key ->
+        val scan = client.scanWakePrograms(config, password, key)
+        result = scan
+        (scan as? WakeProgramScanResult.Problem)?.issue
     }
-    val key = if (config.sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
-        try {
-            context.readSshPrivateKey(auth.privateKeyUri)
-        } catch (e: Exception) {
-            ensureOperationActive()
-            return WakeProgramScanResult.Problem(classifySshFailure(e, SshPhase.PRIVATE_KEY_READ, SshAuthMethod.PRIVATE_KEY))
-        }
-    } else null
-    return try {
-        client.scanWakePrograms(config, auth.password, key)
-    } finally {
-        key?.fill(0)
-    }
+    return if (issue != null) WakeProgramScanResult.Problem(issue) else checkNotNull(result)
 }
 
 internal fun diagnoseDevice(context: Context, config: WakeConfig) = flow {

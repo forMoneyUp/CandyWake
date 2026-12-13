@@ -17,7 +17,7 @@ import android.net.Network
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.UnknownHostException
@@ -639,8 +639,11 @@ class OpenWrtSshClient(
     // Interrupting a thread does not unblock a TCP read waiting for an SSH banner.
     private suspend fun com.jcraft.jsch.Session.connectCancellable(timeout: Int) =
         suspendCancellableCoroutine { result ->
+            val connecting = java.util.concurrent.atomic.AtomicReference<Socket>()
+            result.invokeOnCancellation { runCatching { connecting.get()?.close() } }
             setSocketFactory(NetworkBoundSocketFactory(boundNetwork, timeout) { socket ->
-                result.invokeOnCancellation { runCatching { socket.close() } }
+                connecting.set(socket)
+                if (!result.isActive) socket.close()
             })
             try {
                 connect(timeout)
@@ -792,7 +795,7 @@ class OpenWrtSshClient(
          * 不参与远程 shell 命令拼接。
          */
         if (
-            !SecurityUtils.isValidHost(
+            !ltd.aibit.candywake.model.validSshHost(
                 config.routerHost
             )
         ) {
@@ -882,21 +885,28 @@ internal class NetworkBoundSocketFactory(
     private val onSocket: (Socket) -> Unit = {}
 ) : com.jcraft.jsch.SocketFactory {
     override fun createSocket(host: String, port: Int): Socket {
-        val socket = network?.socketFactory?.createSocket() ?: Socket()
-        try {
-            onSocket(socket)
-            val target = if (network == null) InetSocketAddress(host, port) else {
-                val addresses = network.getAllByName(host)
-                val address = addresses.firstOrNull { it is Inet4Address } ?: addresses.firstOrNull()
-                    ?: throw UnknownHostException(host)
-                InetSocketAddress(address, port)
+        val addresses = network?.getAllByName(host) ?: InetAddress.getAllByName(host)
+        if (addresses.isEmpty()) throw UnknownHostException(host)
+        val deadline = System.nanoTime() + connectTimeoutMs * 1_000_000L
+        for ((index, address) in addresses.withIndex()) {
+            ensureThreadActive()
+            val remaining = (deadline - System.nanoTime()) / 1_000_000
+            if (remaining <= 0) throw java.net.SocketTimeoutException()
+            val socket = network?.socketFactory?.createSocket() ?: Socket()
+            try {
+                onSocket(socket)
+                val timeout = if (addresses.size == 1) connectTimeoutMs
+                    else (remaining / (addresses.size - index)).coerceAtLeast(1).toInt()
+                socket.connect(InetSocketAddress(address, port), timeout)
+                return socket
+            } catch (error: Exception) {
+                val closed = socket.isClosed
+                runCatching { socket.close() }
+                rethrowCancellation(error)
+                if (closed || error !is java.io.IOException || index == addresses.lastIndex) throw error
             }
-            socket.connect(target, connectTimeoutMs)
-            return socket
-        } catch (error: Exception) {
-            runCatching { socket.close() }
-            throw error
         }
+        throw UnknownHostException(host)
     }
 
     override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()

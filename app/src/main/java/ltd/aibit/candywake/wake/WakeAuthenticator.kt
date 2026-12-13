@@ -2,7 +2,8 @@ package ltd.aibit.candywake.wake
 import android.content.Context
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.util.ensureOperationActive
-import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.*
+import ltd.aibit.candywake.security.CrossProcessFileStore
 import ltd.aibit.candywake.security.SshCredentialStore
 import ltd.aibit.candywake.security.SshPrivateKeyStore
 import ltd.aibit.candywake.ssh.SshIssue
@@ -33,6 +34,38 @@ class WakeAuthenticator(
     context: Context
 ) {
     private val appContext = context.applicationContext
+
+    private val preferred by lazy { CrossProcessFileStore(appContext, "ssh_endpoint.properties") }
+
+    internal fun forgetEndpoint(id: String) {
+        if (preferred.read().containsKey(id)) preferred.update { it.remove(id) }
+    }
+
+    internal suspend fun tryHosts(
+        config: WakeConfig,
+        remember: Boolean,
+        attempt: suspend (WakeConfig) -> SshIssue?
+    ): SshIssue? {
+        if (config.alternateHosts.isEmpty()) return attempt(config)
+        val hosts = config.hosts()
+        if (hosts.size !in 1..MAX_SSH_HOSTS || !hosts.all(::validSshHost))
+            return SshIssue.InvalidConfig(SshConfigError.HOST)
+        val last = try { preferred.read().getProperty(config.id) } catch (_: java.io.IOException) { null }
+        val ordered = if (last in hosts) listOf(requireNotNull(last)) + (hosts - last) else hosts
+        var lastIssue: SshIssue? = null
+        for (address in ordered) {
+            ensureOperationActive()
+            val endpoint = config.copy(routerHost = address, alternateHosts = emptyList())
+            val issue = attempt(endpoint)
+            if (remember && address != last && (issue == null || issue is SshIssue.CommandFailed)) {
+                // A hint must never replace a completed operation with a retryable failure.
+                try { preferred.update { it[config.id] = address } } catch (_: java.io.IOException) { }
+            }
+            if (!issue.canTryNextHost()) return issue
+            lastIssue = issue
+        }
+        return lastIssue
+    }
 
     private val credentialStore by lazy { SshCredentialStore(appContext) }
     private val privateKeyStore by lazy { SshPrivateKeyStore(appContext) }

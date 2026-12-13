@@ -70,12 +70,13 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         result: WakeExecutor.Result.SshProblem,
         origin: WakeOrigin
     ): Boolean {
-        val pending = PendingWake(config, origin, result)
+        val endpoint = result.endpoint ?: config
+        val pending = PendingWake(endpoint, origin, result)
         val continuation = AuthContinuation { resolution ->
             if (pendingWake === pending) handleAuthResolution(resolution)
         }
 
-        val request = context.sshAuthRequest(result.issue, AuthOwner.HOME, continuation, config.routerHost, config.sshPort) ?: return false
+        val request = context.sshAuthRequest(result.issue, AuthOwner.HOME, continuation, endpoint.routerHost, endpoint.sshPort) ?: return false
 
         /*
          * 先把旧请求按"被取代"收尾，再挂新请求。
