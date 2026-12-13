@@ -170,6 +170,7 @@ class WakeAuthenticator(
         config: WakeConfig,
         password: String? = null,
         fileUri: String? = null,
+        manual: String? = null,
         attempt: suspend (String?, ByteArray?) -> SshIssue?
     ): SshIssue? {
         var rejected: SshIssue? = null
@@ -184,7 +185,7 @@ class WakeAuthenticator(
                         secret = password ?: getPassword(config.id) { error = it }
                         null
                     }
-                    WakeConfig.SSH_AUTH_MANUAL -> manualKey(config.id) { error = it }
+                    WakeConfig.SSH_AUTH_MANUAL -> manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
                     else -> {
                         val uri = fileUri ?: getPrivateKeyUri(config.id)
                         if (uri.isNullOrBlank()) null else appContext.readSshPrivateKey(uri)

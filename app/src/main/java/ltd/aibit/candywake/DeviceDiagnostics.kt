@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runInterruptible
 import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.hosts
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.ui.WolDialogTwoButtons
 import ltd.aibit.candywake.ui.WolDialogCenteredText
@@ -36,7 +37,11 @@ internal enum class CheckState(val label: Int, val mark: String) {
     Failed(R.string.diag_failed, "✕"), Unknown(R.string.diag_unknown, "?")
 }
 
-internal data class Finding(val state: CheckState, val detail: Int = 0, val issue: SshIssue? = null)
+internal data class HostProbe(val host: String, val issue: SshIssue?, val program: List<Finding>) {
+    val ready get() = program.firstOrNull()?.state == CheckState.Passed
+}
+internal data class Finding(val state: CheckState, val detail: Int = 0, val issue: SshIssue? = null,
+    val probes: List<HostProbe> = emptyList())
 
 internal fun inspectPrograms(config: WakeConfig, candidates: List<WakeProgramScanCandidate>): List<Finding> {
     val candidate = candidates.firstOrNull { it.program.method == config.sshWakeMethod }
@@ -107,6 +112,41 @@ internal fun diagnoseDevice(context: Context, config: WakeConfig) = flow {
         }
     }
     emit(Finding(CheckState.Passed))
+    if (client != null && config.alternateHosts.isNotEmpty()) {
+        val hosts = config.hosts()
+        val probes = hosts.map { host ->
+            ensureOperationActive()
+            if (executor.sshNeedsLocalNetworkPermission(host)) {
+                HostProbe(host, SshIssue.LocalNetworkPermissionDenied, emptyList())
+            } else {
+                val target = config.copy(routerHost = host, alternateHosts = emptyList())
+                when (val scan = inspectSsh(context, target, client, executor.authenticator)) {
+                    is WakeProgramScanResult.Problem -> HostProbe(host, scan.issue, emptyList())
+                    is WakeProgramScanResult.Success -> HostProbe(host, null,
+                        if (scan.sectionsComplete) inspectPrograms(target, scan.candidates)
+                        else listOf(Finding(CheckState.Unknown, R.string.wake_scan_output_format_error)))
+                }
+            }
+        }
+        val denied = probes.count { it.issue == SshIssue.LocalNetworkPermissionDenied }
+        emit(when (denied) {
+            0 -> Finding(CheckState.Passed, R.string.diag_permission_clear)
+            hosts.size -> Finding(CheckState.Failed, R.string.diag_grant_permission)
+            else -> Finding(CheckState.Unknown, R.string.diag_grant_permission)
+        })
+        val best = probes.filter { it.issue == null }.maxByOrNull {
+            when {
+                it.ready && it.program.last().state == CheckState.Passed -> 3
+                it.ready -> 2
+                it.program.first().state == CheckState.Unknown -> 1
+                else -> 0
+            }
+        }
+        emit((if (best == null) sshFault(checkNotNull(probes.first().issue))
+            else Finding(CheckState.Passed)).copy(probes = probes))
+        best?.program?.forEach { emit(it) }
+        return@flow
+    }
     val needsPermission = if (ssh) executor.sshNeedsLocalNetworkPermission(config.routerHost.trim())
         else !executor.hasLocalNetworkPermission()
     if (needsPermission) {
@@ -216,12 +256,26 @@ internal fun DeviceDiagnosticDialog(run: DiagnosticRun, onClose: () -> Unit, onE
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             })
                             Text(stringResource(label), color = textColor, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
-                            Text(stringResource(state.label), color = textColor, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                            val probes = results.getOrNull(index)?.probes.orEmpty()
+                            Text(if (probes.isEmpty()) stringResource(state.label)
+                                else stringResource(R.string.diag_hosts, probes.count { it.ready }, probes.size), color = textColor, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
                     }
                 }
                 run.selected?.let { results.getOrNull(it) }?.let { finding ->
-                    finding.issue?.let { Text(context.sshIssueMessage(it, AuthOwner.SCAN)) }
+                    for (probe in finding.probes) {
+                        Text(probe.host, style = MaterialTheme.typography.titleSmall)
+                        val problem = probe.issue
+                        val message = when {
+                            problem is SshIssue.ConnectionFailed && problem.exceptionType == "UnknownHostException" ->
+                                stringResource(R.string.diag_dns)
+                            problem != null -> context.sshIssueMessage(problem, AuthOwner.SCAN)
+                            else -> stringResource(R.string.diag_authenticated)
+                        }
+                        Text(message, color = if (problem != null) MaterialTheme.colorScheme.error else LocalContentColor.current)
+                        probe.program.firstOrNull()?.let { if (it.detail != 0) Text(stringResource(it.detail)) }
+                    }
+                    if (finding.probes.isEmpty()) finding.issue?.let { Text(context.sshIssueMessage(it, AuthOwner.SCAN)) }
                     if (finding.detail != 0) Text(stringResource(finding.detail))
                 }
                 Text(stringResource(if (run.running) R.string.diag_running else R.string.diag_readonly),

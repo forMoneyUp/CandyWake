@@ -97,9 +97,65 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         private set
     var newDeviceId by mutableStateOf(java.util.UUID.randomUUID().toString())
     val privateKeyDeviceId get() = editingDeviceId ?: newDeviceId
-    var privateKeyUri by mutableStateOf(wakeAuthenticator.getPrivateKeyUri(privateKeyDeviceId).orEmpty())
-    var rememberPassword by mutableStateOf(initialId?.let(wakeAuthenticator::hasPassword) == true)
-    fun target(id: String?) {
+    var manualDraft by mutableStateOf<String?>(null)
+        private set
+    var keyInput by mutableStateOf<String?>(null)
+    var keyError by mutableStateOf(false)
+    private val keyTask = InteractionTask(tasks)
+    val keyBusy get() = keyTask.running
+    var manualStored by mutableStateOf(config.sshAuthMethod and WakeConfig.SSH_AUTH_MANUAL != 0)
+        private set
+    val hasManual get() = manualDraft?.isNotEmpty() ?: manualStored
+    var privateKeyUri by mutableStateOf(if (config.sshAuthMethod and WakeConfig.SSH_AUTH_KEY != 0)
+        wakeAuthenticator.getPrivateKeyUri(privateKeyDeviceId).orEmpty() else "")
+    var rememberPassword by mutableStateOf(config.sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD != 0 && initialId?.let(wakeAuthenticator::hasPassword) == true)
+    fun editManual() {
+        if (keyTask.running) return
+        keyError = false
+        val draft = manualDraft
+        if (draft != null || !manualStored) {
+            keyInput = draft.orEmpty()
+            return
+        }
+        val id = privateKeyDeviceId
+        keyTask.launch {
+            val value = withContext(Dispatchers.IO) {
+                wakeAuthenticator.manualKey(id) {}?.let { try { it.decodeToString() } finally { it.fill(0) } }
+            }
+            if (value == null) onMessage(res.getString(R.string.manual_key_error))
+            else keyInput = value
+        }
+    }
+
+    fun confirmManual() {
+        val input = keyInput ?: return
+        if (keyTask.running) return
+        keyTask.launch {
+            try {
+                val pem = withContext(Dispatchers.Default) { normalizeManualKey(input) }
+                if (keyInput == input) {
+                    manualDraft = pem
+                    keyInput = null
+                }
+            } catch (error: Exception) {
+                ltd.aibit.candywake.util.rethrowCancellation(error)
+                keyError = true
+            }
+        }
+    }
+
+    fun dismissManual() {
+        keyTask.cancel()
+        keyInput = null
+        keyError = false
+    }
+
+    fun removeManual() { manualDraft = "" }
+
+    fun target(id: String?, method: Int = sshAuthMethod) {
+        dismissManual()
+        manualDraft = null
+        manualStored = method and WakeConfig.SSH_AUTH_MANUAL != 0
         scan.cancel()
         host.releaseKey(AuthOwner.SCAN)
         authController.clearOwned(AuthOwner.SCAN)
@@ -109,8 +165,8 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         wakeProgramScanResult = null
         editingDeviceId = id
         sshPassword = ""
-        rememberPassword = id?.let(wakeAuthenticator::hasPassword) == true
-        privateKeyUri = wakeAuthenticator.getPrivateKeyUri(privateKeyDeviceId).orEmpty()
+        rememberPassword = method and WakeConfig.SSH_AUTH_PASSWORD != 0 && id?.let(wakeAuthenticator::hasPassword) == true
+        privateKeyUri = if (method and WakeConfig.SSH_AUTH_KEY != 0) wakeAuthenticator.getPrivateKeyUri(privateKeyDeviceId).orEmpty() else ""
     }
     val schedules get() = host.schedules
     val scheduleToggle by lazy { InteractionTask(tasks) }
@@ -140,6 +196,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         val remember = rememberPassword
         val password = sshPassword
         val keyUri = privateKeyUri
+        val manual = manualDraft
 
         // 新设备的私钥尚未落库，保存期间把临时引用交给保存任务，
         // 这样切换设备不会提前释放授权。
@@ -187,6 +244,22 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                     }
                 }
 
+                if (manual != null) {
+                    val updated = withContext(Dispatchers.IO) {
+                        if (manual.isEmpty()) {
+                            wakeAuthenticator.clearManualKey(id)
+                            true
+                        } else wakeAuthenticator.saveManualKey(id, manual)
+                    }
+                    if (!updated) {
+                        host.message(res.getString(R.string.device_credential_update_failed))
+                        return@launch
+                    }
+                    if (privateKeyDeviceId == id && manualDraft == manual) {
+                        manualStored = manual.isNotEmpty()
+                        manualDraft = null
+                    }
+                }
                 if (remember && password.isNotBlank() &&
                     !wakeAuthenticator.savePassword(id, password)
                 ) {
@@ -199,6 +272,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                 }
 
                 if (privateKeyDeviceId == config.id) {
+                    sshAuthMethod = config.sshAuthMethod
                     if (sshPassword == password) sshPassword = ""
                 }
 
@@ -240,6 +314,8 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         pendingScan = null
         releaseAllTemporaryKeys()
         sshPassword = ""
+        keyInput = null
+        manualDraft = null
         closeDiagnostic()
     }
 
@@ -250,6 +326,9 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     var unicastAddress by mutableStateOf(config.unicastAddress)
     var useUnicast by mutableStateOf(config.useUnicast)
     var udpPort by mutableStateOf(config.udpPort.toString())
+
+    var alternateHosts by mutableStateOf(config.alternateHosts)
+    val addresses get() = sshHosts(listOf(routerHost) + alternateHosts)
 
     var routerHost by mutableStateOf(config.routerHost)
     var sshPort by mutableStateOf(config.sshPort.toString())
@@ -283,6 +362,11 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
             DraftUse.SCAN -> saved
             DraftUse.PREVIEW -> value
         }
+        val hosts = addresses
+        var methods = if ((rememberPassword && sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD != 0) ||
+            (sshPassword.isNotBlank() && (rememberPassword || scan))) WakeConfig.SSH_AUTH_PASSWORD else 0
+        if (privateKeyUri.isNotBlank()) methods = methods or WakeConfig.SSH_AUTH_KEY
+        if (hasManual) methods = methods or WakeConfig.SSH_AUTH_MANUAL
         return base.copy(
             id = if (preview) editingDeviceId.orEmpty() else privateKeyDeviceId,
             name = localField(deviceName, base.name),
@@ -292,10 +376,11 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
             unicastAddress = localField(unicastAddress, base.unicastAddress),
             useUnicast = !scan && useUnicast,
             udpPort = if (scan) base.udpPort else SecurityUtils.safeParsePort(udpPort, WakeConfig.DEFAULT_UDP_PORT),
-            routerHost = if (preview) routerHost else routerHost.trim(),
+            routerHost = hosts.firstOrNull().orEmpty(),
+            alternateHosts = hosts.drop(1),
             sshPort = SecurityUtils.safeParsePort(sshPort, WakeConfig.DEFAULT_SSH_PORT),
             sshUsername = if (preview) sshUsername else sshUsername.trim(),
-            sshAuthMethod = sshAuthMethod,
+            sshAuthMethod = if (methods == 0) WakeConfig.SSH_AUTH_PASSWORD else methods,
             sshWakeMethod = sshWakeMethod,
             ethInterface = ethInterface,
             ethExtraArgs = ethExtraArgs,
@@ -636,6 +721,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         if (wakeProgramScanning || pendingScan != null || authController.current != null) return
 
         val uri = privateKeyUri
+        val manual = manualDraft
         val typed = sshPassword.takeIf { it.isNotBlank() }
         val deviceId = privateKeyDeviceId
         wakeProgramScanResult = null
@@ -648,7 +734,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                     if (host.executor.sshNeedsLocalNetworkPermission(endpoint.routerHost))
                         return@tryHosts SshIssue.LocalNetworkPermissionDenied
                     val client = OpenWrtSshClient(context)
-                    wakeAuthenticator.tryCredentials(endpoint, typed, uri) { password, key ->
+                    wakeAuthenticator.tryCredentials(endpoint, typed, uri, manual) { password, key ->
                         val result = client.scanWakePrograms(endpoint, password, key)
                         response = result
                         val failure = (result as? WakeProgramScanResult.Problem)?.issue

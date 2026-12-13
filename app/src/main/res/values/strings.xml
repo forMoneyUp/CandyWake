@@ -341,14 +341,14 @@
     <string name="wol_forward_help">默认 9；只有路由器做过端口映射或自定义转发时才需要改。</string>
     <string name="default_value">默认：%1$s</string>
     <string name="ssh_host_title">路由器 / 主机地址</string>
-    <string name="ssh_host_help">执行唤醒命令的 SSH 主机，通常是路由器或常开的小主机，可填 IP 或域名。</string>
+    <string name="ssh_host_help">最多五个地址，支持 IPv4、IPv6（可带方括号）、域名及虚拟组网地址。优先尝试上次成功地址，仅连接失败时自动回退，命令尝试发送后不再切换。</string>
     <string name="ssh_port_title">SSH 服务端口</string>
     <string name="ssh_port_help">默认 22；路由器改过 SSH 端口时填实际端口。</string>
     <string name="ssh_login_user">SSH 登录用户名</string>
     <string name="ssh_login_help">用于 SSH 登录的账号，OpenWrt / 梅林一般是 root。</string>
     <string name="ssh_auth_help">账号密码登录最省事；密钥认证更安全，需要先把公钥放到路由器上。</string>
-    <string name="ssh_key_help">私钥只保存在本机，用于免密登录路由器；换密钥时重新导入即可。</string>
-    <string name="ssh_password_help">只用于本次 SSH 登录；打开“记住”后会保存在本机安全存储里。</string>
+    <string name="ssh_key_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。手动私钥随设备保存。移除文件授权不会删除原文件。</string>
+    <string name="ssh_password_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。勾选记住后加密保存密码。</string>
     <string name="ssh_password_prompt">请输入 SSH 登录密码</string>
     <string name="password_hide">隐藏密码</string>
     <string name="password_show">显示密码</string>
@@ -391,4 +391,16 @@
     <string name="appearance_system">跟随系统</string>
     <string name="appearance_light">浅色模式</string>
     <string name="appearance_dark">深色模式</string>
+    <string name="ssh_add_host">增加地址</string>
+    <string name="ssh_remove_host">移除地址</string>
+    <string name="ssh_credentials_missing">密码或私钥</string>
+    <string name="manual_key">手动输入</string>
+    <string name="manual_mask">********</string>
+    <string name="key_import_short">选择导入</string>
+    <string name="remove_manual">移除手动私钥？</string>
+    <string name="manual_key_error">无法读取或验证私钥，请检查未加密的完整私钥或正文。</string>
+    <string name="diag_hosts">%1$d/%2$d 可用</string>
+    <string name="diag_dns">域名解析失败</string>
+    <string name="diag_authenticated">连接与认证通过</string>
+    <string name="diag_probe_unknown">无法确认远端程序</string>
 </resources>

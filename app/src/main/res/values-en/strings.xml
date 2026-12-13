@@ -350,14 +350,14 @@
     <string name="wol_forward_help">The default is 9. Change it only for port mapping or custom forwarding on the router.</string>
     <string name="default_value">Default: %1$s</string>
     <string name="ssh_host_title">Router / host address</string>
-    <string name="ssh_host_help">Enter the IP address or domain of the SSH host that runs the wake command, usually a router or an always-on computer.</string>
+    <string name="ssh_host_help">Up to five IPv4, IPv6 (with or without brackets), domain or VPN addresses. The last successful host is tried first. Only connection failures trigger fallback, never a sent command.</string>
     <string name="ssh_port_title">SSH service port</string>
     <string name="ssh_port_help">The default is 22. Enter the configured port if your router uses a different SSH port.</string>
     <string name="ssh_login_user">SSH username</string>
     <string name="ssh_login_help">The SSH login account, usually root on OpenWrt or Merlin.</string>
     <string name="ssh_auth_help">Password login is simpler. Key authentication is more secure and requires installing the public key on the router first.</string>
-    <string name="ssh_key_help">The private key is stored locally for passwordless router login. Import the replacement if you change keys.</string>
-    <string name="ssh_password_help">Used for this SSH login. Enable “Remember” to save it in secure local storage.</string>
+    <string name="ssh_key_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Entered keys are saved with the device. Removing a file reference leaves the original file intact.</string>
+    <string name="ssh_password_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Remember stores the password encrypted.</string>
     <string name="ssh_password_prompt">Enter the SSH login password</string>
     <string name="password_hide">Hide password</string>
     <string name="password_show">Show password</string>
@@ -402,4 +402,16 @@
     <string name="appearance_system">Follow system</string>
     <string name="appearance_light">Light mode</string>
     <string name="appearance_dark">Dark mode</string>
+    <string name="ssh_add_host">Add host</string>
+    <string name="ssh_remove_host">Remove host</string>
+    <string name="ssh_credentials_missing">Password or private key</string>
+    <string name="manual_key">Enter key</string>
+    <string name="manual_mask">********</string>
+    <string name="key_import_short">Import</string>
+    <string name="remove_manual">Remove entered key?</string>
+    <string name="manual_key_error">Cannot read or verify the key. Check the unencrypted private key or its Base64 body.</string>
+    <string name="diag_hosts">%1$d/%2$d ready</string>
+    <string name="diag_dns">DNS lookup failed</string>
+    <string name="diag_authenticated">Connected and authenticated</string>
+    <string name="diag_probe_unknown">Remote program unconfirmed</string>
 </resources>

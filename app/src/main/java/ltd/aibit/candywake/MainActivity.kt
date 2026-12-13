@@ -1136,18 +1136,14 @@ private fun EditorInteraction.SettingsScreen(
     /*
      * 原有 WOL / SSH 配置
      */
-    val hasStoredPassword = remember(editingDeviceId, wakeAuthenticator.passwordRevision) {
-        editingDeviceId?.let(wakeAuthenticator::hasPassword) == true
-    }
-    var sshAuthDropdownExpanded by rememberSaveable {
-        mutableStateOf(false)
+    val hasStoredPassword = remember(editingDeviceId, sshAuthMethod, wakeAuthenticator.passwordRevision) {
+        sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD != 0 && editingDeviceId?.let(wakeAuthenticator::hasPassword) == true
     }
     var showSshPassword by remember(editingDeviceId) { mutableStateOf(false) }
     var revealedStoredPassword by remember(editingDeviceId) {
         mutableStateOf<String?>(null)
     }
     var addressModeDropdownExpanded by rememberSaveable { mutableStateOf(false) }
-    var keyManagementExpanded by rememberSaveable { mutableStateOf(false) }
     var dropdownExpanded by rememberSaveable { mutableStateOf(false) }
     var wakeModeDropdownExpanded by rememberSaveable { mutableStateOf(false) }
     val macAddressFocusRequester = remember {
@@ -1163,7 +1159,7 @@ private fun EditorInteraction.SettingsScreen(
 
     fun openEditor(c: WakeConfig, isNew: Boolean) {
         if (isNew) newDeviceId = c.id
-        target(if (isNew) null else c.id)
+        target(if (isNew) null else c.id, c.sshAuthMethod)
         showDeviceEditor = true
         // 兼容旧数据：历史占位名称在编辑时清空
         deviceName = if (
@@ -1185,6 +1181,7 @@ private fun EditorInteraction.SettingsScreen(
         udpPort = c.udpPort.toString()
 
         routerHost = c.routerHost
+        alternateHosts = c.alternateHosts
         sshPort = c.sshPort.toString()
         sshUsername = c.sshUsername
         sshAuthMethod = c.sshAuthMethod
@@ -1276,7 +1273,7 @@ private fun EditorInteraction.SettingsScreen(
 
             val missingItems = mutableListOf<String>()
 
-            if (routerHost.isBlank()) {
+            if (addresses.isEmpty()) {
                 missingItems.add(resources.getString(R.string.ssh_incomplete_router))
             }
 
@@ -1284,22 +1281,9 @@ private fun EditorInteraction.SettingsScreen(
                 missingItems.add(resources.getString(R.string.ssh_incomplete_username))
             }
 
-            if (sshAuthMethod == WakeConfig.SSH_AUTH_PASSWORD) {
-
-                if (
-                    sshPassword.isBlank() &&
-                    editingDeviceId?.let(wakeAuthenticator::hasPassword) != true
-                ) {
-                    missingItems.add(resources.getString(R.string.ssh_incomplete_password))
-                }
-
-            } else if (
-                sshAuthMethod == WakeConfig.SSH_AUTH_KEY
-            ) {
-
-                if (privateKeyUri.isBlank()) {
-                    missingItems.add(resources.getString(R.string.ssh_incomplete_key))
-                }
+            if (sshPassword.isBlank() && !(hasStoredPassword && rememberPassword) &&
+                !hasManual && privateKeyUri.isBlank()) {
+                missingItems.add(resources.getString(R.string.ssh_credentials_missing))
             }
 
             if (missingItems.isNotEmpty()) {
@@ -1865,28 +1849,7 @@ private fun EditorInteraction.SettingsScreen(
                                 .fillMaxWidth()
                                 .padding(12.dp)
                         ) {
-                            WakeField(
-                                value = routerHost,
-                                onValueChange = { input ->
-                                    val filtered = input.filter {
-                                        it.isLetterOrDigit() ||
-                                                it == '.' ||
-                                                it == ':' ||
-                                                it == '-' ||
-                                                it == '[' ||
-                                                it == ']' ||
-                                                it == '%'
-                                    }
-
-                                    if (filtered.length <= 255) {
-                                        routerHost = filtered
-                                    }
-                                },
-                                title = stringResource(R.string.ssh_host_title),
-                                help = stringResource(R.string.ssh_host_help),
-                                placeholder = stringResource(R.string.example, "192.168.1.1")
-                            )
-
+                            SshAddressFields()
                             WakeField(
                                 value = sshPort,
                                 onValueChange = { input ->
@@ -1925,107 +1888,6 @@ private fun EditorInteraction.SettingsScreen(
                                 )
                                 .padding(horizontal = 12.dp, vertical = 12.dp)
                         ) {
-                            WakeFieldLabel(
-                                title = stringResource(id = R.string.ssh_auth_method),
-                                help = stringResource(R.string.ssh_auth_help)
-                            )
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            WolDropdownRow(
-                                value = if (
-                                    sshAuthMethod == WakeConfig.SSH_AUTH_PASSWORD
-                                ) {
-                                    stringResource(id = R.string.account_password)
-                                } else {
-                                    stringResource(id = R.string.ssh_key)
-                                },
-                                expanded = sshAuthDropdownExpanded,
-                                onExpandedChange = { expanded ->
-                                    sshAuthDropdownExpanded = expanded
-                                }
-                            ) {
-                                WolMenuItem(
-                                    text = stringResource(R.string.account_password),
-                                    onClick = {
-                                        sshAuthMethod = WakeConfig.SSH_AUTH_PASSWORD
-                                        sshAuthDropdownExpanded = false
-                                    }
-                                )
-
-                                WolDropdownDivider()
-
-                                WolMenuItem(
-                                    text = stringResource(R.string.ssh_key),
-                                    onClick = {
-                                        sshAuthMethod = WakeConfig.SSH_AUTH_KEY
-                                        sshAuthDropdownExpanded = false
-                                    }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            WakeDivider()
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            if (sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
-
-                                WakeFieldLabel(
-                                    title = stringResource(R.string.ssh_incomplete_key),
-                                    help = stringResource(R.string.ssh_key_help)
-                                )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                WolDropdownRow(
-                                    value = stringResource(id = R.string.key_management),
-                                    expanded = keyManagementExpanded,
-                                    onExpandedChange = { expanded ->
-                                        keyManagementExpanded = expanded
-                                    }
-                                ) {
-                                    WolMenuItem(
-                                        text = stringResource(R.string.import_ssh_key),
-                                        onClick = {
-                                            keyManagementExpanded = false
-                                            chooseKey()
-                                        }
-                                    )
-
-                                    if (privateKeyUri.isNotBlank()) {
-                                        WolDropdownDivider()
-
-                                        WolMenuItem(
-                                            text = stringResource(R.string.remove_ssh_key),
-                                            destructive = true,
-                                            onClick = {
-                                                removePrivateKey()
-                                                keyManagementExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Text(
-                                    text = if (privateKeyUri.isBlank()) {
-                                        stringResource(id = R.string.no_ssh_key)
-                                    } else {
-                                        stringResource(id = R.string.has_ssh_key)
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-
-                                Spacer(modifier = Modifier.height(6.dp))
-
-                                WakeDivider()
-
-                                Spacer(modifier = Modifier.height(6.dp))
-                            }
-
-                            if (sshAuthMethod == WakeConfig.SSH_AUTH_PASSWORD) {
                                 val inputFocus = Modifier.restoreEditingFocus(sshPassword.length)
                                 CompositionLocalProvider(androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides null) {
                                 WakeField(
@@ -2119,7 +1981,8 @@ private fun EditorInteraction.SettingsScreen(
                                     }
                                 )
                                 }
-                            }
+                            WakeDivider()
+                            PrivateKeyFields()
                             Spacer(modifier = Modifier.height(9.dp))
                         }
                         Spacer(modifier = Modifier.height(30.dp))
