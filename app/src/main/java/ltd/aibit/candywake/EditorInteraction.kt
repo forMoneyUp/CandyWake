@@ -100,6 +100,24 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     var manualDraft by mutableStateOf<String?>(null)
         private set
     var keyInput by mutableStateOf<String?>(null)
+    val hostNoticeHidden get() = host.settings?.hideHostNotice == true
+    fun hideHostNotice(hide: Boolean) {
+        InteractionTask(tasks).launch {
+            try {
+                host.dataStore.hideHostNotice(hide)
+            } catch (_: java.io.IOException) {
+                onMessage(res.getString(R.string.schedule_save_failed))
+            }
+        }
+    }
+
+    var keyTooLarge by mutableStateOf(false)
+        private set
+    fun typeManual(input: String) {
+        keyTooLarge = !fitsManualKey(input)
+        if (!keyTooLarge) keyInput = input
+        keyError = false
+    }
     var keyError by mutableStateOf(false)
     private val keyTask = InteractionTask(tasks)
     val keyBusy get() = keyTask.running
@@ -147,6 +165,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     fun dismissManual() {
         keyTask.cancel()
         keyInput = null
+        keyTooLarge = false
         keyError = false
     }
 

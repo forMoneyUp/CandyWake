@@ -580,7 +580,8 @@ fun WolDialogTwoButtons(
 @Composable
 fun WakeFieldLabel(
     title: String,
-    help: String
+    help: String,
+    helpAction: (@Composable () -> Unit)? = null
 ) {
     var helpExpanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
@@ -616,6 +617,7 @@ fun WakeFieldLabel(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            helpAction?.invoke()
         }
     }
 }
@@ -673,11 +675,12 @@ fun WakeField(
     trailingOutsideBackground: Boolean = false,
     showDivider: Boolean = true,
     inputFocus: Modifier = Modifier.restoreEditingFocus(value.length),
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    helpAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
 
-        WakeFieldLabel(title = title, help = help)
+        WakeFieldLabel(title = title, help = help, helpAction = helpAction)
 
         Spacer(modifier = Modifier.height(2.dp))
 

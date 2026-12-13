@@ -38,6 +38,11 @@ internal fun EditorInteraction.SshAddressFields() {
             }
         }, stringResource(R.string.ssh_host_title), stringResource(R.string.ssh_host_help),
             placeholder = stringResource(if (i == 0) R.string.ssh_host_hint else R.string.ssh_other_host_hint),
+            helpAction = {
+                if (hostNoticeHidden) TextButton(onClick = { hideHostNotice(false) }) {
+                    Text(stringResource(R.string.restore_host_notice))
+                }
+            },
             trailingOutsideBackground = true,
             trailing = {
                 if (i == 0) {
@@ -48,6 +53,15 @@ internal fun EditorInteraction.SshAddressFields() {
                     alternateHosts = alternateHosts.filterIndexed { index, _ -> index != i - 1 }
                 }
             })
+        if (i == 0 && fields.size > 1 && !hostNoticeHidden) {
+            Text(stringResource(R.string.same_host_warning), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.hide_host_notice), style = MaterialTheme.typography.bodySmall)
+                Checkbox(false, { hideHostNotice(true) })
+            }
+        }
     }
 }
 
@@ -100,14 +114,15 @@ internal fun EditorInteraction.PrivateKeyFields() {
             title = { Text(stringResource(R.string.manual_key)) },
             text = {
                 Column {
-                    if (keyError) Text(stringResource(R.string.manual_key_error), color = MaterialTheme.colorScheme.error)
-                    OutlinedTextField(input, { keyInput = it; keyError = false },
+                    if (keyTooLarge) Text(stringResource(R.string.manual_key_limit), color = MaterialTheme.colorScheme.error)
+                    else if (keyError) Text(stringResource(R.string.manual_key_error), color = MaterialTheme.colorScheme.error)
+                    OutlinedTextField(input, ::typeManual,
                         Modifier.fillMaxWidth().heightIn(max = 320.dp), readOnly = keyBusy, minLines = 3)
                 }
             },
             confirmButton = {
                 WolDialogTwoButtons(::dismissManual, ::confirmManual, stringResource(R.string.cancel),
-                    stringResource(R.string.confirm), confirmEnabled = !keyBusy && input.isNotBlank())
+                    stringResource(R.string.confirm), confirmEnabled = !keyBusy && !keyTooLarge && input.isNotBlank())
             })
     }
 }

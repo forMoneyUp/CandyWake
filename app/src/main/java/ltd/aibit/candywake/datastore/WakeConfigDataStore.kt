@@ -69,6 +69,7 @@ class WakeConfigDataStore internal constructor(
             booleanPreferencesKey("preview_enabled")
         val WAKE_OPTIMIZATION_ENABLED =
             booleanPreferencesKey("wake_optimization_enabled")
+        val HIDE_HOST_NOTICE = booleanPreferencesKey("hide_ssh_host_notice")
         val EXIT_ON_LEAVE = booleanPreferencesKey("exit_on_leave")
         val AUTO_EXIT_ENABLED =
             booleanPreferencesKey("auto_exit_enabled")
@@ -110,7 +111,8 @@ class WakeConfigDataStore internal constructor(
         val diagnosticsEnabled: Boolean,
         val previewEnabled: Boolean,
         val autoExitEnabled: Boolean,
-        val exitOnLeave: Boolean
+        val exitOnLeave: Boolean,
+        val hideHostNotice: Boolean = false
     )
 
     private fun Preferences.settings() = Settings(
@@ -120,7 +122,8 @@ class WakeConfigDataStore internal constructor(
         diagnosticsEnabled = this[Keys.DIAGNOSTICS_ENABLED] ?: true,
         previewEnabled = this[Keys.PREVIEW_ENABLED] ?: true,
         autoExitEnabled = autoExit,
-        exitOnLeave = this[Keys.EXIT_ON_LEAVE] ?: false
+        exitOnLeave = this[Keys.EXIT_ON_LEAVE] ?: false,
+        hideHostNotice = this[Keys.HIDE_HOST_NOTICE] ?: false
     )
 
     internal val settings get() = store.data.map { it.settings() }.distinctUntilChanged()
@@ -136,6 +139,8 @@ class WakeConfigDataStore internal constructor(
     suspend fun setAppearance(mode: Appearance) {
         store.edit { it[Keys.APPEARANCE] = mode.name }
     }
+
+    internal suspend fun hideHostNotice(hide: Boolean) = setBooleanSetting(Keys.HIDE_HOST_NOTICE, hide)
 
     suspend fun setExitOnLeave(enabled: Boolean) = setBooleanSetting(Keys.EXIT_ON_LEAVE, enabled)
 

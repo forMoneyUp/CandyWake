@@ -93,7 +93,7 @@ This observation reflects the developer's experience with specific real hardware
 
 **Multiple addresses in 1.1**
 
-Enter up to five addresses for **the same router or SSH host**, such as a LAN IPv4 address, IPv6 address, domain name or EasyTier address. They share the port, username, credentials and wake parameters. Never mix different hosts. Each address requires independent host key verification. CandyWake tries the last successful address first and falls back only on connection failure. Once a command has been attempted, it is never resent through a different address.
+Enter up to five addresses for **the same router or SSH host**, such as a LAN IPv4 address, IPv6 address, domain name or EasyTier address. They share the port, username, credentials and wake parameters. Never mix different hosts. Each address requires independent host key verification. CandyWake tries the last successful address first and falls back only on connection failure. Once a command has been attempted, it is never resent through a different address. Before scheduling a wake, run a manual wake and verify each SHA-256 fingerprint through a trusted channel. Background tasks never trust new addresses automatically.
 
 > Successful packet transmission or remote command execution does not necessarily mean the target computer has powered on. Scheduled execution is subject to Android background restrictions, manufacturer battery policies, the first unlock after reboot, and network availability. Timely execution is not guaranteed in every environment.
 
