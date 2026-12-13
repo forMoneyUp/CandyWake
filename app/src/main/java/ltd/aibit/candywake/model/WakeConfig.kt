@@ -49,7 +49,8 @@ data class WakeConfig(
     // 平台 5: wakeonlan (Debian / Ubuntu 移植版)
     val ubuntuTargetBroadcast: String = "192.168.1.255",
     val ubuntuUdpPort: Int = 9,
-    val ubuntuExtraArgs: String = ""
+    val ubuntuExtraArgs: String = "",
+    val alternateHosts: List<String> = emptyList()
 ) {
     companion object {
         // 唤醒模式常量
@@ -59,6 +60,8 @@ data class WakeConfig(
         // SSH认证方式常量
         const val SSH_AUTH_PASSWORD = 1
         const val SSH_AUTH_KEY = 2
+        // Existing values 1 and 2 still select only the previously active credential.
+        const val SSH_AUTH_MANUAL = 4
 
         // 唤醒平台驱动常量
         const val WAKE_METHOD_ETHERWAKE = 1

@@ -171,6 +171,7 @@ class WakeConfigDataStore internal constructor(
         val unicastAddress = stringPreferencesKey(prefix + "unicast_address")
         val useUnicast = booleanPreferencesKey(prefix + "use_unicast")
         val udpPort = intPreferencesKey(prefix + "udp_port")
+        val alternateHosts = stringPreferencesKey(prefix + "alternate_hosts")
         val routerHost = stringPreferencesKey(prefix + "router_host")
         val sshPort = intPreferencesKey(prefix + "ssh_port")
         val sshUsername = stringPreferencesKey(prefix + "ssh_username")
@@ -464,6 +465,7 @@ class WakeConfigDataStore internal constructor(
         setOrRemove(keys.useUnicast, config?.useUnicast)
         setOrRemove(keys.udpPort, config?.udpPort)
         setOrRemove(keys.routerHost, config?.routerHost)
+        setOrRemove(keys.alternateHosts, config?.alternateHosts?.takeIf { it.isNotEmpty() }?.joinToString("\n"))
         setOrRemove(keys.sshPort, config?.sshPort)
         setOrRemove(keys.sshUsername, config?.sshUsername)
         setOrRemove(keys.sshAuthMethod, config?.sshAuthMethod)
@@ -499,6 +501,7 @@ class WakeConfigDataStore internal constructor(
             unicastAddress = this[keys.unicastAddress] ?: defaults.unicastAddress,
             useUnicast = this[keys.useUnicast] ?: defaults.useUnicast,
             udpPort = this[keys.udpPort] ?: defaults.udpPort,
+            alternateHosts = this[keys.alternateHosts]?.split('\n').orEmpty(),
             routerHost = this[keys.routerHost] ?: defaults.routerHost,
             sshPort = this[keys.sshPort] ?: defaults.sshPort,
             sshUsername = this[keys.sshUsername] ?: defaults.sshUsername,

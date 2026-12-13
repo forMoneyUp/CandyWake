@@ -1,6 +1,6 @@
 package ltd.aibit.candywake.util
 
-import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.*
 
 object SecurityUtils {
     private val DANGEROUS_SHELL_CHARS = charArrayOf(';', '&', '|', '`', '$', '\n', '\r', '>', '<')
@@ -34,7 +34,7 @@ object SecurityUtils {
             (config.wolMode != WakeConfig.WOL_MODE_LOCAL ||
                 (if (config.useUnicast) config.unicastAddress.isNotBlank() && isValidWakeTarget(config.unicastAddress)
                  else isValidCompleteIpv4(config.broadcastAddress))) &&
-            (config.wolMode != WakeConfig.WOL_MODE_SSH || (isValidHost(config.routerHost) && config.sshUsername.isNotBlank())) &&
+            (config.wolMode != WakeConfig.WOL_MODE_SSH || (validSshHost(config.routerHost) && config.sshUsername.isNotBlank())) &&
             hasValidRemoteTargets(config) &&
             isValidPort(config.udpPort) && isValidPort(config.sshPort) &&
             isValidPort(config.wolUdpPort) && isValidPort(config.ubuntuUdpPort) &&
@@ -49,7 +49,8 @@ object SecurityUtils {
     }
 
     fun hasSafeShellFields(config: WakeConfig): Boolean = with(config) {
-        isShellSafe(macAddress) && isShellSafe(routerHost) && isShellSafe(sshUsername) &&
+        isShellSafe(macAddress) && isShellSafe(routerHost) &&
+            alternateHosts.size < MAX_SSH_HOSTS && alternateHosts.all(::validSshHost) && isShellSafe(sshUsername) &&
             isShellSafe(broadcastAddress) && isShellSafe(unicastAddress) &&
             isShellSafe(ethInterface) && isShellSafe(ethExtraArgs) &&
             isShellSafe(merlinInterface) && isShellSafe(merlinExtraArgs) &&
