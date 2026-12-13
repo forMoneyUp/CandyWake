@@ -114,11 +114,16 @@ class OpenWrtSshClient(
     private val boundNetwork: Network? = null
 ) {
 
+    internal var extraKeys: List<SessionKey> = emptyList()
+
+    private fun redact(text: String, password: String?, key: ByteArray?) =
+        extraKeys.fold(redactSshOutput(text, password, key)) { safe, identity -> identity.redact(safe) }
+
     companion object {
 
         private const val KNOWN_HOSTS_FILE = "known_hosts"
 
-        private const val CONNECT_TIMEOUT_MS = 5_000
+        internal const val CONNECT_TIMEOUT_MS = 5_000
 
         private const val EXECUTE_TIMEOUT_MS = 5_000
         private const val SCAN_TOTAL_TIMEOUT_MS = 8_000
@@ -328,7 +333,7 @@ class OpenWrtSshClient(
         ) {
             return@withContext WakeProgramScanResult.Problem(
                 SshIssue.MissingCredential(
-                    if (config.sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
+                    if (config.sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD == 0) {
                         SshAuthMethod.PRIVATE_KEY
                     } else {
                         SshAuthMethod.PASSWORD
@@ -630,6 +635,13 @@ class OpenWrtSshClient(
         // 未知或变化的 Host Key 仍然需要明确确认
         val properties = Properties()
         properties["StrictHostKeyChecking"] = "ask"
+        if (extraKeys.isNotEmpty()) {
+            val repository = jsch.identityRepository
+            sshSession.setIdentityRepository(object : com.jcraft.jsch.IdentityRepository by repository {
+                override fun getIdentities() = repository.identities.apply { addAll(extraKeys) }
+            })
+            properties["PreferredAuthentications"] = "password,publickey,keyboard-interactive"
+        }
         sshSession.setConfig(properties)
         sshSession.userInfo = userInfo
 
@@ -709,8 +721,8 @@ class OpenWrtSshClient(
             ensureOperationActive()
             if (stdout.exceeded) return SshExecutionResult.Problem(SshIssue.ReadLimitExceeded(SshReadSource.STDOUT, WAKE_OUTPUT_LIMIT))
             if (stderr.exceeded) return SshExecutionResult.Problem(SshIssue.ReadLimitExceeded(SshReadSource.STDERR, WAKE_OUTPUT_LIMIT))
-            val output = redactSshOutput(stdout.text().trim(), password, privateKeyBytes)
-            val errorOutput = redactSshOutput(stderr.text().trim(), password, privateKeyBytes)
+            val output = redact(stdout.text().trim(), password, privateKeyBytes)
+            val errorOutput = redact(stderr.text().trim(), password, privateKeyBytes)
             val exitStatus = channel.exitStatus
             if (exitStatus == 0) {
                 SshExecutionResult.Success(output, errorOutput)

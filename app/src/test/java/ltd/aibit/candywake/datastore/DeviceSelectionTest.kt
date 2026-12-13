@@ -33,6 +33,21 @@ class DeviceSelectionTest {
         }
     }
 
+    @Test fun oldFileKeyAndNewAddressesSurviveReopen() = runBlocking {
+        val old = WakeConfig(id = "legacy", routerHost = "[::1]", sshAuthMethod = 2)
+        withStore { assertEquals(old.id, it.addDevice(old)) }
+        val multi = old.copy(alternateHosts = listOf("nas.example", "10.0.0.1"), sshAuthMethod = 7)
+        withStore {
+            assertEquals(old, it.devices.first().single().config)
+            assertTrue(it.saveConfig(multi))
+        }
+        withStore {
+            assertEquals(multi, it.devices.first().single().config)
+            assertTrue(it.deleteDevice(old.id))
+            assertTrue(it.store.data.first().asMap().keys.none { key -> key.name.endsWith("alternate_hosts") })
+        }
+    }
+
     @Test fun homeAndTileUseTheSameSavedSelectionAndCurrentDevice() = runBlocking {
         withStore { db ->
             db.migrateLegacyIfNeeded()

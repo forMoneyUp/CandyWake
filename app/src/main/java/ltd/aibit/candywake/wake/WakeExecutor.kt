@@ -216,7 +216,8 @@ class WakeExecutor(
     private suspend fun executeSsh(
         config: WakeConfig,
         network: Network?,
-        beforeSend: (suspend () -> Unit)?
+        beforeSend: (suspend () -> Unit)?,
+        passwordOverride: String? = null
     ): Result {
         var current = config
         var outcome: Result? = null
@@ -225,7 +226,7 @@ class WakeExecutor(
             if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim()))
                 return@tryHosts SshIssue.LocalNetworkPermissionDenied
             val client = OpenWrtSshClient(appContext, network)
-            authenticator.tryCredentials(endpoint) { password, key ->
+            authenticator.tryCredentials(endpoint, password = passwordOverride, client = client) { password, key ->
                 val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
                     else client.wakeWithPrivateKey(endpoint, key, beforeSend)
                 val issue = (result as? SshExecutionResult.Problem)?.issue
@@ -237,8 +238,11 @@ class WakeExecutor(
         return when (problem) {
             null -> checkNotNull(outcome)
             SshIssue.LocalNetworkPermissionDenied -> Result.NeedLocalNetworkPermission {
-                execute(config, network, beforeSend)
+                if (passwordOverride == null) execute(config, network, beforeSend)
+                else withContext(Dispatchers.IO) { executeSsh(config, network, beforeSend, passwordOverride) }
             }
+            // Missing credentials are detected before connecting. Resume the whole route.
+            is SshIssue.MissingCredential -> Result.SshProblem(problem, endpoint = config)
             else -> ((outcome as? Result.SshProblem)?.takeIf { it.issue === problem }
                 ?: Result.SshProblem(problem)).copy(endpoint = current)
         }
@@ -260,6 +264,8 @@ class WakeExecutor(
             return@withContext Result.NeedLocalNetworkPermission { executeWithPassword(config, password) }
         }
 
+        if (config.alternateHosts.isNotEmpty() || config.sshAuthMethod.countOneBits() > 1)
+            return@withContext executeSsh(config, null, null, password)
         mapSshResult(OpenWrtSshClient(appContext).wake(config, password), password = password)
     }
 
@@ -273,6 +279,10 @@ class WakeExecutor(
         ensureOperationActive()
         OpenWrtSshClient(appContext).confirmHostKey(config, issue, password, privateKeyBytes)?.let {
             return@withContext Result.SshProblem(it)
+        }
+        if (config.sshAuthMethod.countOneBits() > 1) {
+            privateKeyBytes?.fill(0)
+            return@withContext executeSsh(config, null, null, password.takeIf { it.isNotEmpty() })
         }
         executeAfterHostKeyAccepted(config, password, privateKeyBytes)
     }

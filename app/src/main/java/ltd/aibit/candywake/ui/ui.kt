@@ -971,6 +971,9 @@ fun AuthenticationGate(
                             text = stringResource(R.string.verify_host_fingerprint_desc)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        if (request.host.isNotEmpty()) {
+                            Text(stringResource(R.string.ssh_confirm_address, request.host, request.port))
+                        }
                         Text(
                             text = request.fingerprint.orEmpty(),
                             color = MaterialTheme.colorScheme.error,

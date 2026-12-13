@@ -12,7 +12,9 @@ private data class PendingWake(
     val config: WakeConfig,
     val origin: WakeOrigin,
     val result: WakeExecutor.Result.SshProblem
-)
+) {
+    val endpoint get() = result.endpoint ?: config
+}
 
 internal class WakeInteraction(private val host: ActivityInteractions, private val scope: CoroutineScope) {
     private val context get() = host.context
@@ -71,7 +73,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         origin: WakeOrigin
     ): Boolean {
         val endpoint = result.endpoint ?: config
-        val pending = PendingWake(endpoint, origin, result)
+        val pending = PendingWake(config, origin, result)
         val continuation = AuthContinuation { resolution ->
             if (pendingWake === pending) handleAuthResolution(resolution)
         }
@@ -332,6 +334,16 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         continueBatch()
     }
 
+    private suspend fun PendingWake.complete(outcome: WakeExecutor.Result) {
+        if (config.alternateHosts.isNotEmpty() && endpoint.alternateHosts.isEmpty() && outcome is WakeExecutor.Result.Success) {
+            withContext(Dispatchers.IO) { wakeAuthenticator.rememberEndpoint(endpoint) }
+        }
+        // A second prompt (e.g. password after trust) stays on the original endpoint.
+        val pinned = if (outcome is WakeExecutor.Result.SshProblem && outcome.endpoint == null)
+            outcome.copy(endpoint = endpoint) else outcome
+        handleWakeResultAfterAuth(config, origin, pinned)
+    }
+
     private fun handleWakeResultAfterAuth(
         config: WakeConfig,
         origin: WakeOrigin,
@@ -389,6 +401,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         when (resolution) {
 
             is AuthResolution.Dismissed -> {
+                pending.result.privateKeyBytes?.fill(0)
                 pendingWake = null
                 if (batchActive) {
                     resetBatchState()
@@ -412,15 +425,11 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                 work.launch {
                     val result =
                         executor.executeWithPassword(
-                            pending.config,
+                            pending.endpoint,
                             resolution.password
                         )
 
-                    handleWakeResultAfterAuth(
-                        pending.config,
-                        pending.origin,
-                        result
-                    )
+                    pending.complete(result)
                 }
             }
 
@@ -465,13 +474,9 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
 
                 work.launch {
                     val result =
-                        executor.execute(pending.config)
+                        executor.execute(pending.endpoint)
 
-                    handleWakeResultAfterAuth(
-                        pending.config,
-                        pending.origin,
-                        result
-                    )
+                    pending.complete(result)
                 }
             }
 
@@ -480,8 +485,8 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                 pendingWake = null
                 val issue = resolution.confirmedHostKey(current.issue) ?: return
                 work.launch {
-                    val result = executor.acceptAndRetry(pending.config, issue, current.password, current.privateKeyBytes)
-                    handleWakeResultAfterAuth(pending.config, pending.origin, result)
+                    val result = executor.acceptAndRetry(pending.endpoint, issue, current.password, current.privateKeyBytes)
+                    pending.complete(result)
                 }
             }
         }

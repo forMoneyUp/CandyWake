@@ -43,11 +43,7 @@ internal fun classifySshFailure(
         phase in setOf(SshPhase.CREDENTIAL_READ, SshPhase.CREDENTIAL_DECRYPT, SshPhase.CREDENTIAL_WRITE) -> SshIssue.CredentialFailure(phase, type, sshFailureReason(error), method)
         phase == SshPhase.PRIVATE_KEY || phase == SshPhase.PRIVATE_KEY_READ -> SshIssue.PrivateKeyFailure(type, phase, sshFailureReason(error))
         phase == SshPhase.CONNECT && isSshAuthenticationFailure(error) ->
-            SshIssue.AuthenticationFailed(method).also { issue ->
-                // Cancellation, partial authentication and server limits are terminal.
-                if (error is JSchException && error.message.orEmpty().startsWith("Auth fail for methods") &&
-                    causes.none { it.javaClass.simpleName.contains("PartialAuth") }) issue.allowFallback()
-            }
+            SshIssue.AuthenticationFailed(method)
         causes.any { it is IOException || it is JSchException } ->
             SshIssue.ConnectionFailed(phase, type)
         else -> SshIssue.Unexpected(phase, type)

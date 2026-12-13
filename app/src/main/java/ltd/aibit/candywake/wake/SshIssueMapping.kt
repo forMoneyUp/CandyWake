@@ -18,7 +18,7 @@ internal fun Context.sshAuthRequest(issue: SshIssue, owner: AuthOwner, continuat
         AuthRequest.Password(owner, continuation)
     } else null // 保留私钥被拒绝时的信息提示，不自动改成选择私钥。
     is SshIssue.HostKeyUnknown -> AuthRequest.UnknownHost(owner,
-        issue.fingerprint ?: if (owner == AuthOwner.HOME) getString(R.string.unknown_fingerprint) else null, continuation)
+        issue.fingerprint ?: if (owner == AuthOwner.HOME) getString(R.string.unknown_fingerprint) else null, continuation, host, port)
     is SshIssue.HostKeyChanged -> AuthRequest.HostKeyChanged(owner, issue.fingerprint, continuation, host, port)
     else -> null
 }

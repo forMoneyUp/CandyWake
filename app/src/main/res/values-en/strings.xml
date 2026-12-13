@@ -36,15 +36,9 @@
     <string name="ssh_private_key_auth_failed">SSH private key authentication failed. Please check the private key or the router-side public key configuration.</string>
 
     <!-- SSH Authentication -->
-    <string name="ssh_auth_method">SSH Authentication Method</string>
-    <string name="account_password">Password Authentication</string>
-    <string name="ssh_key">Private Key Authentication</string>
-    <string name="import_ssh_key">Import External SSH Private Key</string>
-    <string name="no_ssh_key">No valid private key credential detected</string>
     <string name="has_ssh_key">SSH private key loaded successfully</string>
     <string name="remove_ssh_key">Remove current private key</string>
     <string name="ssh_key_permission_failed">Cannot retain access to the selected private key. The existing key was kept; please choose it again and allow read access.</string>
-    <string name="key_management">Key Management</string>
 
     <!-- Router Platforms & Hints -->
     <string name="platform_etherwake">etherwake (OpenWrt / Linux)</string>
@@ -173,7 +167,6 @@
     <!-- SSH incomplete -->
     <string name="ssh_incomplete_router">SSH Router Address</string>
     <string name="ssh_incomplete_username">SSH Username</string>
-    <string name="ssh_incomplete_password">SSH Password</string>
     <string name="ssh_incomplete_key">SSH Private Key</string>
 
     <!-- MAC incomplete -->
@@ -350,12 +343,14 @@
     <string name="wol_forward_help">The default is 9. Change it only for port mapping or custom forwarding on the router.</string>
     <string name="default_value">Default: %1$s</string>
     <string name="ssh_host_title">Router / host address</string>
-    <string name="ssh_host_help">Up to five IPv4, IPv6 (with or without brackets), domain or VPN addresses. The last successful host is tried first. Only connection failures trigger fallback, never a sent command.</string>
+    <string name="ssh_confirm_address">Host %1$s · Port %2$d</string>
+    <string name="ssh_host_hint">Enter a connection address</string>
+    <string name="ssh_other_host_hint">Another address for the same host</string>
+    <string name="ssh_host_help">IPv4, IPv6, domain names and virtual network addresses are supported. You can add several addresses for the same router or SSH host. If a connection fails, the app automatically tries other addresses. All addresses share the port, username, credentials and wake parameters. Do not add addresses for different hosts.</string>
     <string name="ssh_port_title">SSH service port</string>
     <string name="ssh_port_help">The default is 22. Enter the configured port if your router uses a different SSH port.</string>
     <string name="ssh_login_user">SSH username</string>
     <string name="ssh_login_help">The SSH login account, usually root on OpenWrt or Merlin.</string>
-    <string name="ssh_auth_help">Password login is simpler. Key authentication is more secure and requires installing the public key on the router first.</string>
     <string name="ssh_key_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Entered keys are saved with the device. Removing a file reference leaves the original file intact.</string>
     <string name="ssh_password_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Remember stores the password encrypted.</string>
     <string name="ssh_password_prompt">Enter the SSH login password</string>
@@ -413,5 +408,4 @@
     <string name="diag_hosts">%1$d/%2$d ready</string>
     <string name="diag_dns">DNS lookup failed</string>
     <string name="diag_authenticated">Connected and authenticated</string>
-    <string name="diag_probe_unknown">Remote program unconfirmed</string>
 </resources>

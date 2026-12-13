@@ -1,0 +1,55 @@
+package ltd.aibit.candywake.ssh
+
+import com.jcraft.jsch.Identity
+import com.jcraft.jsch.JSch
+import ltd.aibit.candywake.util.rethrowCancellation
+
+/**
+ * JSch visits these identities synchronously on the connecting IO thread, only
+ * after the server offers publickey. Don't open the second file while the first
+ * identity is still being tried. Never share an identity across connections.
+ */
+internal class SessionKey(private val read: () -> ByteArray?) : Identity {
+    private var material: ByteArray? = null
+    private var delegate: Identity? = null
+    var issue: SshIssue? = null
+        private set
+    val used get() = material != null
+
+    private fun load(): Identity? {
+        if (issue != null) return null
+        delegate?.let { return it }
+        var phase = SshPhase.PRIVATE_KEY_READ
+        return try {
+            val data = read()
+            if (data == null) {
+                issue = SshIssue.MissingCredential(SshAuthMethod.PRIVATE_KEY)
+                return null
+            }
+            material = data
+            phase = SshPhase.PRIVATE_KEY
+            val js = JSch()
+            js.addIdentity(name, data, null, null)
+            js.identityRepository.identities.firstElement().also { delegate = it }
+        } catch (failure: Exception) {
+            rethrowCancellation(failure)
+            issue = classifySshFailure(failure, phase, SshAuthMethod.PRIVATE_KEY)
+            null
+        }
+    }
+
+    override fun getName() = "CandyWake"
+    override fun getAlgName() = load()?.algName.orEmpty()
+    override fun isEncrypted() = load()?.isEncrypted == true
+    override fun setPassphrase(passphrase: ByteArray?) = false
+    override fun getPublicKeyBlob() = load()?.publicKeyBlob
+    override fun getSignature(data: ByteArray) = load()?.getSignature(data)
+    override fun getSignature(data: ByteArray, alg: String) = load()?.getSignature(data, alg)
+    fun redact(text: String) = material?.let { redactSshOutput(text, null, it) } ?: text
+    override fun clear() {
+        material?.fill(0)
+        material = null
+        delegate?.clear()
+        delegate = null
+    }
+}

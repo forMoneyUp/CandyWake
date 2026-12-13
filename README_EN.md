@@ -91,6 +91,10 @@ This observation reflects the developer's experience with specific real hardware
 4. Save the configuration and test the individual device wake-up action. For batch wake-up, select devices and tap the panda on the home screen.
 5. After verifying your network and credentials manually, create schedules as needed. Scheduled tasks operate independently of home-screen device selection.
 
+**Multiple addresses in 1.1**
+
+Enter up to five addresses for **the same router or SSH host**, such as a LAN IPv4 address, IPv6 address, domain name or EasyTier address. They share the port, username, credentials and wake parameters. Never mix different hosts. Each address requires independent host key verification. CandyWake tries the last successful address first and falls back only on connection failure. Once a command has been attempted, it is never resent through a different address.
+
 > Successful packet transmission or remote command execution does not necessarily mean the target computer has powered on. Scheduled execution is subject to Android background restrictions, manufacturer battery policies, the first unlock after reboot, and network availability. Timely execution is not guaranteed in every environment.
 
 ## Permissions and Privacy

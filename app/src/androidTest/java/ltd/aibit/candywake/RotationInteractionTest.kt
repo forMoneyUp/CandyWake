@@ -89,6 +89,75 @@ class RotationInteractionTest {
         }
     }
 
+    @Test fun sshAlternatesAndManualEditorStayInMemoryAcrossRotation() {
+        val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH)
+        register(ssh)
+        openControl()
+        ui.onNodeWithText(label(R.string.device_manager)).performClick()
+        val editor = ui.runOnIdle { host.editor(ssh, ssh.id).apply { wolMode = WakeConfig.WOL_MODE_SSH } }
+        ui.onNodeWithContentDescription(label(R.string.ssh_add_host)).performScrollTo().performClick()
+        ui.onNodeWithText(label(R.string.ssh_other_host_hint)).assertExists()
+        ui.runOnIdle {
+            assertEquals(listOf(""), editor.alternateHosts)
+            editor.alternateHosts = listOf("[::1]")
+        }
+        ui.onNodeWithText(label(R.string.manual_key)).performScrollTo().performClick()
+        val marker = "invalid-key-" + System.nanoTime()
+        ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(marker)
+        val bundle = Bundle()
+        ui.activityRule.scenario.onActivity { inst.callActivityOnSaveInstanceState(it, bundle) }
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(bundle)
+            val bytes = parcel.marshall()
+            assertFalse(bytes.toString(Charsets.UTF_16LE).contains(marker))
+            assertFalse(bytes.toString(Charsets.UTF_8).contains(marker))
+        } finally { parcel.recycle() }
+        rotate()
+        ui.onNodeWithText(marker).assertExists()
+        assertEquals(listOf("127.0.0.1", "[::1]"), editor.addresses)
+        ui.onNode(hasText(label(R.string.confirm)) and hasAnyAncestor(isDialog())).performClick()
+        ui.waitUntil(5000) { editor.keyError }
+        ui.onNode(hasText(label(R.string.cancel)) and hasAnyAncestor(isDialog())).performClick()
+        ui.runOnIdle {
+            assertNull(editor.keyInput)
+            assertFalse(editor.hasManual)
+        }
+        assertTrue(runBlocking { db.devices.first().single().config.alternateHosts.isEmpty() })
+        rotate()
+    }
+
+    @Test fun passwordBeforeConnectAndTrustAfterFallbackKeepTheActualAddress() {
+        val args = InstrumentationRegistry.getArguments()
+        val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshUsername = "normal",
+            sshPort = requireNotNull(args.getString("sshTestPort")).toInt(),
+            routerHost = "fe80::1%cwMissing", alternateHosts = listOf("127.0.0.1"))
+        val file = File(context.filesDir, "known_hosts")
+        val previous = file.takeIf { it.exists() }?.readBytes()
+        val auth = WakeAuthenticator(context)
+        try {
+            file.delete()
+            register(ssh)
+            ui.onNodeWithContentDescription(label(R.string.click_wake)).performClick()
+            ui.waitUntil(5000) { host.auth.current is AuthRequest.Password }
+            ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("batch3-test-only")
+            ui.onNode(hasText(label(R.string.confirm)) and hasAnyAncestor(isDialog())).performClick()
+            ui.waitUntil(7000) { host.auth.current is AuthRequest.UnknownHost }
+            val request = host.auth.current as AuthRequest.UnknownHost
+            assertEquals("127.0.0.1", request.host)
+            assertEquals(ssh.sshPort, request.port)
+            assertEquals(args.getString("sshTestFingerprint"), request.fingerprint)
+            ui.onNodeWithText(label(R.string.trust_and_connect)).performClick()
+            ui.waitUntil(8000) { !host.wake().busy }
+            val seen = mutableListOf<String>()
+            runBlocking { auth.tryHosts(ssh, false) { seen += it.routerHost; null } }
+            assertEquals(listOf("127.0.0.1"), seen)
+        } finally {
+            auth.forgetEndpoint(ssh.id)
+            if (previous == null) file.delete() else file.writeBytes(previous)
+        }
+    }
+
     @Test fun batchKeepsSnapshotPasswordAndFingerprintAcrossRotations() {
         val args = InstrumentationRegistry.getArguments()
         val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshUsername = "normal",

@@ -40,6 +40,81 @@ class SshEndToEndTest {
         assertNull("Real fingerprint trust failed: $issue", issue)
         assertTrue(File(dir, "known_hosts").length() > 0)
     }
+    @Test fun fallbackAndTerminalOutcomes() = runBlocking {
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val auth = WakeAuthenticator(isolated)
+        val executor = WakeExecutor(isolated)
+        // adb reverse may accept all IPv4 loopback aliases. Use a nonexistent link-local zone.
+        val multi = config.copy(routerHost = "fe80::1%cwMissing", alternateHosts = listOf(config.routerHost))
+        assertTrue(auth.savePassword(config.id, password))
+        var sends = 0
+        val first = executor.execute(multi, null) { sends++ }
+        assertTrue(first.toString(), first is WakeExecutor.Result.Success)
+        assertEquals(1, sends)
+        val order = mutableListOf<String>()
+        auth.tryHosts(multi, false) { order += it.routerHost; null }
+        assertEquals(listOf(config.routerHost), order)
+        val unknown = executor.execute(multi.copy(sshUsername = "unknown"), null) { sends++ }
+        assertTrue((unknown as WakeExecutor.Result.SshProblem).issue is SshIssue.CommandResultUnknown)
+        assertEquals(2, sends)
+        val steps = ltd.aibit.candywake.diagnoseDevice(isolated, multi.copy(sshUsername = "scan_ok")).toList()
+        val probes = steps.single { it.probes.isNotEmpty() }.probes
+        assertEquals(listOf(multi.routerHost, config.routerHost), probes.map { it.host })
+        assertNotNull(probes.first().issue)
+        assertNull(probes.last().issue)
+        assertTrue(File(dir, "known_hosts").delete())
+        val question = executor.execute(multi) as WakeExecutor.Result.SshProblem
+        assertTrue(question.issue is SshIssue.HostKeyUnknown)
+        assertEquals(config.routerHost, question.endpoint?.routerHost)
+        assertTrue(question.endpoint!!.alternateHosts.isEmpty())
+    }
+
+    @Test fun orderedCredentialsAndLegacySelection() = runBlocking {
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val auth = WakeAuthenticator(isolated)
+        val pair = com.jcraft.jsch.KeyPair.genKeyPair(com.jcraft.jsch.JSch(), com.jcraft.jsch.KeyPair.RSA, 2048)
+        val pem = try {
+            java.io.ByteArrayOutputStream().also { pair.writePrivateKey(it) }.toString("UTF-8")
+        } finally { pair.dispose() }
+        val file = File(dir, "sample")
+        file.writeText("separate file")
+        val uri = android.net.Uri.fromFile(file).toString()
+        val all = config.copy(sshAuthMethod = 7)
+        assertTrue(auth.savePassword(config.id, password))
+        assertTrue(auth.saveManualKey(config.id, pem))
+        assertFalse(auth.saveManualKey(config.id, "unrecognized"))
+        assertFalse(File(dir, "wol4_ssh_credentials.properties").readText().contains(pem.lines()[1]))
+        val client = OpenWrtSshClient(isolated)
+        assertNull(auth.tryCredentials(all, fileUri = uri, client = client) { pass, bytes ->
+            assertEquals(password, pass)
+            assertNull(bytes)
+            val (manual, imported) = client.extraKeys
+            assertFalse(manual.used)
+            assertFalse(imported.used)
+            assertNotNull(manual.publicKeyBlob)
+            assertFalse(imported.used)
+            // File contents are deliberately invalid. The second identity is read only on demand.
+            assertNull(imported.publicKeyBlob)
+            assertTrue(imported.issue is SshIssue.PrivateKeyFailure)
+            null
+        })
+        assertTrue(client.extraKeys.isEmpty())
+        assertNull(auth.tryCredentials(config.copy(sshAuthMethod = 2), fileUri = uri, client = client) { pass, bytes ->
+            assertNull(pass)
+            assertEquals("separate file", bytes?.decodeToString())
+            assertTrue(client.extraKeys.isEmpty())
+            null
+        })
+        auth.clearManualKey(config.id)
+        assertFalse(auth.hasManualKey(config.id))
+        assertEquals(password, auth.getPassword(config.id))
+        assertTrue(file.exists())
+    }
+
     @After fun cleanup() { dir.deleteRecursively() }
     private suspend fun wake(mode: String) = withContext(Dispatchers.IO) {
         OpenWrtSshClient(context).wake(config.copy(sshUsername = mode), password)

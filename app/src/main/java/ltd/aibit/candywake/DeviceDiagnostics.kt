@@ -84,7 +84,7 @@ private suspend fun inspectSsh(
     context: Context, config: WakeConfig, client: OpenWrtSshClient, authenticator: WakeAuthenticator
 ): WakeProgramScanResult {
     var result: WakeProgramScanResult? = null
-    val issue = authenticator.tryCredentials(config) { password, key ->
+    val issue = authenticator.tryCredentials(config, client = client) { password, key ->
         val scan = client.scanWakePrograms(config, password, key)
         result = scan
         (scan as? WakeProgramScanResult.Problem)?.issue

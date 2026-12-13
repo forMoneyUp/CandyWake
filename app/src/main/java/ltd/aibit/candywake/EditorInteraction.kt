@@ -376,7 +376,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
             unicastAddress = localField(unicastAddress, base.unicastAddress),
             useUnicast = !scan && useUnicast,
             udpPort = if (scan) base.udpPort else SecurityUtils.safeParsePort(udpPort, WakeConfig.DEFAULT_UDP_PORT),
-            routerHost = hosts.firstOrNull().orEmpty(),
+            routerHost = if (preview && routerHost.isNotBlank()) routerHost else hosts.firstOrNull().orEmpty(),
             alternateHosts = hosts.drop(1),
             sshPort = SecurityUtils.safeParsePort(sshPort, WakeConfig.DEFAULT_SSH_PORT),
             sshUsername = if (preview) sshUsername else sshUsername.trim(),
@@ -583,8 +583,8 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         when (resolution) {
 
             is AuthResolution.Dismissed -> {
+                pending.session.privateKeyBytes?.fill(0)
                 pendingScan = null
-
             }
 
             is AuthResolution.Permission -> Unit
@@ -608,12 +608,10 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                     }
                 }
 
-                continueWakeProgramScan(
-                    pending.session.copy(
-                        passwordOverride = resolution.password,
-                        privateKeyBytes = null
-                    )
-                )
+                val retry = pending.session.copy(passwordOverride = resolution.password, privateKeyBytes = null)
+                if (retry.config.alternateHosts.isNotEmpty() || retry.config.sshAuthMethod.countOneBits() > 1)
+                    scanWithCredentials(retry.config, retry)
+                else continueWakeProgramScan(retry)
             }
 
             is AuthResolution.ChoosePrivateKey -> {
@@ -706,6 +704,10 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                 pendingScan = null
                 val issue = resolution.confirmedHostKey(pending.result.issue) ?: return
                 val session = pending.session
+                if (session.config.sshAuthMethod.countOneBits() > 1) {
+                    scanWithCredentials(session.config, session, issue)
+                    return
+                }
                 runScan(session) {
                     OpenWrtSshClient(context).acceptAndRetryScan(
                         session.config, issue, session.passwordOverride, session.privateKeyBytes
@@ -720,10 +722,20 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
          */
         if (wakeProgramScanning || pendingScan != null || authController.current != null) return
 
+        scanWithCredentials(scanConfig)
+    }
+
+    private fun scanWithCredentials(
+        scanConfig: WakeConfig,
+        pending: ScanAuthSession? = null,
+        trust: SshIssue.HostKey? = null
+    ) {
         val uri = privateKeyUri
         val manual = manualDraft
-        val typed = sshPassword.takeIf { it.isNotBlank() }
-        val deviceId = privateKeyDeviceId
+        val typed = pending?.passwordOverride ?: sshPassword.takeIf {
+            it.isNotBlank() || !rememberPassword || sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD == 0
+        }
+        val deviceId = pending?.deviceId ?: privateKeyDeviceId
         wakeProgramScanResult = null
         scan.launch {
             var session = ScanAuthSession(scanConfig, deviceId = deviceId)
@@ -734,7 +746,15 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                     if (host.executor.sshNeedsLocalNetworkPermission(endpoint.routerHost))
                         return@tryHosts SshIssue.LocalNetworkPermissionDenied
                     val client = OpenWrtSshClient(context)
-                    wakeAuthenticator.tryCredentials(endpoint, typed, uri, manual) { password, key ->
+                    if (trust != null && pending != null) {
+                        val failure = try {
+                            client.confirmHostKey(endpoint, trust, pending.passwordOverride, pending.privateKeyBytes)
+                        } finally {
+                            pending.privateKeyBytes?.fill(0)
+                        }
+                        if (failure != null) return@tryHosts failure
+                    }
+                    wakeAuthenticator.tryCredentials(endpoint, typed, uri, manual, client) { password, key ->
                         val result = client.scanWakePrograms(endpoint, password, key)
                         response = result
                         val failure = (result as? WakeProgramScanResult.Problem)?.issue
@@ -745,7 +765,9 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                 }
             }
             when (issue) {
-                SshIssue.LocalNetworkPermissionDenied -> requestScanPermission { startWakeProgramScan(scanConfig) }
+                SshIssue.LocalNetworkPermissionDenied -> requestScanPermission { scanWithCredentials(scanConfig, pending, trust) }
+                is SshIssue.MissingCredential -> applyScanResult(session.copy(config = scanConfig),
+                    WakeProgramScanResult.Problem(issue))
                 null -> applyScanResult(session, checkNotNull(response))
                 else -> applyScanResult(session, WakeProgramScanResult.Problem(issue))
             }

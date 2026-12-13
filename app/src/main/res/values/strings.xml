@@ -59,16 +59,10 @@
     <string name="security_args_unsafe">SSH 命令参数包含不安全字符</string>
     <string name="security_base_field_unsafe">基础配置字段包含不安全字符</string>
     <!--  SSH 鉴权方案  -->
-    <string name="ssh_auth_method">SSH 验证鉴权方式</string>
-    <string name="account_password">账号密码登录</string>
-    <string name="ssh_key">密钥认证登录</string>
-    <string name="import_ssh_key">导入独立SSH私钥文件</string>
-    <string name="no_ssh_key">未检测到有效私钥凭证</string>
     <string name="has_ssh_key">已成功加载外部安全私钥对</string>
     <string name="remove_ssh_key">注销并移除当前私钥对</string>
     <string name="ssh_key_permission_failed">无法长期访问所选私钥文件，已保留原有私钥；请重新选择并允许读取。</string>
     <string name="ssh_password_auth_failed">SSH 密码认证失败</string>
-    <string name="key_management">密钥管理</string>
     <!--  各路由器平台架构名称及默认提示  -->
     <string name="platform_etherwake">etherwake（OpenWrt / Linux）</string>
     <string name="platform_merlin">ether-wake（华硕梅林）</string>
@@ -161,7 +155,6 @@
     <!--  SSH 配置不完整  -->
     <string name="ssh_incomplete_router">SSH 路由地址</string>
     <string name="ssh_incomplete_username">SSH 用户名</string>
-    <string name="ssh_incomplete_password">SSH 密码</string>
     <string name="ssh_incomplete_key">SSH 私钥</string>
 
     <!--  MAC 不完整  -->
@@ -341,12 +334,14 @@
     <string name="wol_forward_help">默认 9；只有路由器做过端口映射或自定义转发时才需要改。</string>
     <string name="default_value">默认：%1$s</string>
     <string name="ssh_host_title">路由器 / 主机地址</string>
-    <string name="ssh_host_help">最多五个地址，支持 IPv4、IPv6（可带方括号）、域名及虚拟组网地址。优先尝试上次成功地址，仅连接失败时自动回退，命令尝试发送后不再切换。</string>
+    <string name="ssh_confirm_address">地址 %1$s · 端口 %2$d</string>
+    <string name="ssh_host_hint">请输入连接地址</string>
+    <string name="ssh_other_host_hint">同一主机的其他地址</string>
+    <string name="ssh_host_help">支持 IPv4、IPv6、域名及虚拟组网地址。可添加同一台路由器或 SSH 主机的多个连接地址，当一个地址连接失败时自动尝试其他地址。所有地址共用端口、用户名、认证凭据及唤醒参数，请勿添加不同主机的地址。</string>
     <string name="ssh_port_title">SSH 服务端口</string>
     <string name="ssh_port_help">默认 22；路由器改过 SSH 端口时填实际端口。</string>
     <string name="ssh_login_user">SSH 登录用户名</string>
     <string name="ssh_login_help">用于 SSH 登录的账号，OpenWrt / 梅林一般是 root。</string>
-    <string name="ssh_auth_help">账号密码登录最省事；密钥认证更安全，需要先把公钥放到路由器上。</string>
     <string name="ssh_key_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。手动私钥随设备保存。移除文件授权不会删除原文件。</string>
     <string name="ssh_password_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。勾选记住后加密保存密码。</string>
     <string name="ssh_password_prompt">请输入 SSH 登录密码</string>
@@ -402,5 +397,4 @@
     <string name="diag_hosts">%1$d/%2$d 可用</string>
     <string name="diag_dns">域名解析失败</string>
     <string name="diag_authenticated">连接与认证通过</string>
-    <string name="diag_probe_unknown">无法确认远端程序</string>
 </resources>

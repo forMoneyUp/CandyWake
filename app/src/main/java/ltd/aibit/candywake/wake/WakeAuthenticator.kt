@@ -41,6 +41,14 @@ class WakeAuthenticator(
         if (preferred.read().containsKey(id)) preferred.update { it.remove(id) }
     }
 
+    internal fun rememberEndpoint(endpoint: WakeConfig) {
+        // A failed hint write must never turn a completed send into a retry.
+        try {
+            preferred.update { it[endpoint.id] = endpoint.routerHost }
+        } catch (_: java.io.IOException) {
+        }
+    }
+
     internal suspend fun tryHosts(
         config: WakeConfig,
         remember: Boolean,
@@ -52,14 +60,17 @@ class WakeAuthenticator(
             return SshIssue.InvalidConfig(SshConfigError.HOST)
         val last = try { preferred.read().getProperty(config.id) } catch (_: java.io.IOException) { null }
         val ordered = if (last in hosts) listOf(requireNotNull(last)) + (hosts - last) else hosts
+        // One session per address, including multi-factor auth. Do not start another
+        // connection after the shared budget or interrupt an in-flight command.
+        val deadline = System.nanoTime() + MAX_SSH_HOSTS * OpenWrtSshClient.CONNECT_TIMEOUT_MS * 1_000_000L
         var lastIssue: SshIssue? = null
         for (address in ordered) {
             ensureOperationActive()
+            if (System.nanoTime() - deadline >= 0) return SshIssue.Timeout(SshPhase.CONNECT)
             val endpoint = config.copy(routerHost = address, alternateHosts = emptyList())
             val issue = attempt(endpoint)
             if (remember && address != last && (issue == null || issue is SshIssue.CommandFailed)) {
-                // A hint must never replace a completed operation with a retryable failure.
-                try { preferred.update { it[config.id] = address } } catch (_: java.io.IOException) { }
+                rememberEndpoint(endpoint)
             }
             if (!issue.canTryNextHost()) return issue
             lastIssue = issue
@@ -171,9 +182,9 @@ class WakeAuthenticator(
         password: String? = null,
         fileUri: String? = null,
         manual: String? = null,
+        client: OpenWrtSshClient,
         attempt: suspend (String?, ByteArray?) -> SshIssue?
     ): SshIssue? {
-        var rejected: SshIssue? = null
         for (method in methods) {
             if (config.sshAuthMethod and method == 0) continue
             ensureOperationActive()
@@ -198,16 +209,39 @@ class WakeAuthenticator(
             }
             error?.let { return it }
             if (secret.isNullOrBlank() && bytes == null) continue
+            val deferred = if (config.sshAuthMethod.countOneBits() > 1) {
+                val parent = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+                methods.dropWhile { it != method }.drop(1).filter { config.sshAuthMethod and it != 0 }.map { next ->
+                    SessionKey {
+                        if (next == WakeConfig.SSH_AUTH_MANUAL) {
+                            manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
+                        } else {
+                            val uri = fileUri ?: getPrivateKeyUri(config.id)
+                            // Bridge the synchronous JSch callback to the cancellable SAF reader.
+                            if (uri.isNullOrBlank()) null else kotlinx.coroutines.runBlocking(parent!!) {
+                                appContext.readSshPrivateKey(uri)
+                            }
+                        }
+                    }
+                }
+            } else emptyList()
             val issue = try {
                 ensureOperationActive()
-                attempt(secret, bytes)
+                client.extraKeys = deferred
+                val failure = attempt(secret, bytes)
+                if (failure is SshIssue.AuthenticationFailed && deferred.isNotEmpty()) {
+                    error ?: deferred.firstNotNullOfOrNull { it.issue }
+                        ?: if (deferred.any { it.used }) SshIssue.AuthenticationFailed(SshAuthMethod.PRIVATE_KEY)
+                        else failure
+                } else failure
             } finally {
                 bytes?.fill(0)
+                deferred.forEach { it.clear() }
+                client.extraKeys = emptyList()
             }
-            if (issue !is SshIssue.AuthenticationFailed || !issue.canContinue) return issue
-            rejected = issue
+            return issue
         }
-        return rejected ?: SshIssue.MissingCredential(
+        return SshIssue.MissingCredential(
             if (config.sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD != 0) SshAuthMethod.PASSWORD
             else SshAuthMethod.PRIVATE_KEY
         )
@@ -350,7 +384,9 @@ sealed interface AuthRequest {
     data class UnknownHost(
         override val owner: AuthOwner,
         override val fingerprint: String?,
-        override val continuation: AuthContinuation
+        override val continuation: AuthContinuation,
+        val host: String = "",
+        val port: Int = 22
     ) : AuthRequest
 
     data class HostKeyChanged(

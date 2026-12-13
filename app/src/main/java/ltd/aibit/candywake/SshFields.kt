@@ -37,7 +37,7 @@ internal fun EditorInteraction.SshAddressFields() {
                 else alternateHosts = alternateHosts.toMutableList().apply { set(i - 1, input) }
             }
         }, stringResource(R.string.ssh_host_title), stringResource(R.string.ssh_host_help),
-            placeholder = stringResource(R.string.example, "192.168.1.1"),
+            placeholder = stringResource(if (i == 0) R.string.ssh_host_hint else R.string.ssh_other_host_hint),
             trailingOutsideBackground = true,
             trailing = {
                 if (i == 0) {
