@@ -1,0 +1,405 @@
+<resources>
+    <string name="preview_remark_label">Remark: </string>
+    <string name="tile_result_summary">Sent %1$d/%2$d</string>
+    <string name="eth_extra_args_secureon_hint">-p Password is stored unencrypted, use as needed</string>
+    <string name="unnamed_device">Unnamed device</string>
+    <string name="batch_remaining_failed">%1$d more device(s) failed</string>
+    <string name="wake_result_device">Device: %1$s</string>
+    <!-- App Main Name -->
+    <string name="app_name">CandyWake</string>
+
+    <!-- Home Screen & About Dialog -->
+    <string name="click_wake">Click Panda to send wake signal</string>
+    <string name="waking">Waking up</string>
+    <string name="about_title">About</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+    <string name="tile_local_network_permission_needed">%1$d device(s) lack Nearby Devices permission. Return to the app to grant permission and use the tile again.</string>
+
+
+    <!-- ==================== The 7 Core Error Fixes ==================== -->
+    <string name="tile_no_selected_devices">No devices selected. Please check or add a device!</string>
+    <string name="save_host_key_failed">Failed to save the SSH host key fingerprint. Please check storage permissions!</string>
+    <string name="clear_old_keys_failed">Failed to clear old host key credentials!</string>
+    <string name="mac_invalid">The entered MAC address format is invalid. Please check again!</string>
+    <string name="tile_devices_missing">The target wake-on-lan device data does not exist or has been removed!</string>
+
+    <!-- Settings Screen & SSH -->
+    <string name="device_config">Device Profile Configuration</string>
+    <string name="traditional_wol">Traditional LAN WOL (Magic Packet)</string>
+    <string name="ssh_device">Remote Advanced Direct (SSH Forwarding)</string>
+    <string name="broadcast_address">Broadcast IP Address (e.g., 255.255.255.255)</string>
+    <string name="unicast_address">Unicast IP / Domain</string>
+    <string name="ssh_password">SSH Password</string>
+    <string name="remember_password">Remember</string>
+    <string name="select_wake_platform">Select Router Platform / OS Architecture</string>
+    <string name="ssh_private_key_auth_failed">SSH private key authentication failed. Please check the private key or the router-side public key configuration.</string>
+
+    <!-- SSH Authentication -->
+    <string name="ssh_auth_method">SSH Authentication Method</string>
+    <string name="account_password">Password Authentication</string>
+    <string name="ssh_key">Private Key Authentication</string>
+    <string name="import_ssh_key">Import External SSH Private Key</string>
+    <string name="no_ssh_key">No valid private key credential detected</string>
+    <string name="has_ssh_key">SSH private key loaded successfully</string>
+    <string name="remove_ssh_key">Remove current private key</string>
+    <string name="ssh_key_permission_failed">Cannot retain access to the selected private key. The existing key was kept; please choose it again and allow read access.</string>
+    <string name="key_management">Key Management</string>
+
+    <!-- Router Platforms & Hints -->
+    <string name="platform_etherwake">etherwake (OpenWrt / Linux)</string>
+    <string name="platform_merlin">ether-wake (ASUS Merlin)</string>
+    <string name="platform_vyos">wake-on-lan (VyOS / CLI platforms)</string>
+    <string name="platform_wol">wol (Linux)</string>
+    <string name="platform_ubuntu">wakeonlan (OpenWrt / Linux)</string>
+    <string name="platform_unknown">Custom Command Platform</string>
+
+    <!-- Dialogs & Security Policies -->
+    <string name="other_settings">Global Policies &amp; Behaviors</string>
+    <string name="auto_run_app">Auto Wake</string>
+    <string name="ssh_password_auth_failed">SSH password authentication failed</string>
+
+    <!-- Action Notifications -->
+    <string name="security_alert">Security Alert</string>
+    <string name="wake_command_sent">Wake magic packet has been sent successfully!</string>
+    <string name="ssh_host_unconfigured">Router SSH host address is not configured</string>
+    <string name="ssh_username_unconfigured">Valid SSH username is not provided</string>
+    <string name="ssh_key_read_failed">Failed to read or parse the external private key file</string>
+    <string name="ssh_auth_title">Please Enter SSH Password</string>
+    <string name="ssh_exec_success">Wake command triggered successfully on router</string>
+    <string name="ssh_key_auth_success">Secure key handshake successful, wake triggered</string>
+    <string name="unicast_unconfigured">Please configure the unicast address in WOL settings first</string>
+    <string name="broadcast_unconfigured">Please configure the broadcast address in WOL settings first</string>
+    <string name="wake_failed">Wake operation failed</string>
+
+    <!-- OpenWrt SSH execution and security errors -->
+    <string name="ssh_password_empty">SSH password cannot be empty</string>
+    <string name="ssh_exec_timeout">SSH command execution timed out</string>
+    <string name="ssh_exec_failed">SSH command execution failed</string>
+    <string name="exit_code">Exit code</string>
+    <string name="output">Output</string>
+    <string name="error">Error</string>
+    <string name="ssh_connect_failed">SSH connection failed</string>
+    <string name="unknown_error">Unknown error</string>
+
+    <!-- Tile wake status -->
+    <string name="tile_wake_timeout">Wake operation timed out</string>
+    <string name="tile_wake_success_count">Successfully woke %1$d devices</string>
+
+    <!-- SSH private key authentication -->
+    <string name="ssh_key_empty">SSH private key cannot be empty</string>
+
+    <!-- SSH host and configuration security validation -->
+    <string name="ssh_host_key_changed">SSH host key has changed</string>
+    <string name="security_host_invalid">SSH host address is invalid or unsafe</string>
+    <string name="security_username_invalid">SSH username is invalid or unsafe</string>
+    <string name="security_port_invalid">Invalid SSH port</string>
+    <string name="security_mac_tampered">MAC address tampering detected</string>
+    <string name="security_args_too_long">SSH command arguments exceed the security length limit</string>
+    <string name="security_args_unsafe">SSH command arguments contain unsafe characters</string>
+    <string name="security_base_field_unsafe">A base configuration field contains unsafe characters</string>
+
+    <!-- Mobile Data Warning -->
+    <string name="mobile_data_warning_title">Cellular Data Network Notice</string>
+    <string name="mobile_data_warning_desc">You are using cellular data. Traditional WOL broadcast packets usually only work on the local Wi-Fi network and may not reach the target machine over mobile data. Continue anyway?</string>
+    <string name="force_send">Force Send</string>
+
+    <!-- Host Key Verification -->
+    <string name="verify_host_fingerprint_title">First Connection: Verify Host Fingerprint</string>
+    <string name="verify_host_fingerprint_desc">The authenticity of the remote host cannot be established. Please verify the following SSH key fingerprint carefully, then click trust to connect:</string>
+    <string name="trust_and_connect">Trust and Save Key</string>
+    <string name="deny">Deny Connection</string>
+
+    <!-- Host Key Mismatch Warning -->
+    <string name="fingerprint_mismatch_title">⚠️ Security Warning: Host Key Mismatch</string>
+    <string name="fingerprint_mismatch_desc">The RSA/ECDSA key fingerprint sent by the remote host does not match the one stored in the system! This may happen if the router was reinstalled, or you could be experiencing a potential \"Man-in-the-Middle (MITM)\" attack.</string>
+    <string name="wipe_and_retry">Wipe Old Key and Retry</string>
+
+    <!-- Tile detailed messages -->
+    <string name="tile_wake_network_failed">Failed to wake %1$d device(s)\nPlease check device configuration or network connection</string>
+    <string name="tile_ssh_password_failed">SSH password auth failed for %1$d device(s)\nPlease verify password settings on your phone or router</string>
+    <string name="tile_ssh_key_failed">SSH key auth failed for %1$d device(s)\nPlease verify key settings on your phone or router</string>
+    <string name="tile_host_key_needed">SSH host fingerprint confirmation required for %1$d device(s)\nPlease check configuration and confirm device fingerprint</string>
+    <string name="tile_mobile_data_warning">Traditional WOL may not work on mobile data. Please open the app to proceed</string>
+    <string name="eth_interface_auto_i">Auto -i</string>
+
+    <!-- ==================================================== -->
+    <!-- Added for hardcoded string extraction                -->
+    <!-- MainActivity / Shortcut / Tile                        -->
+    <!-- ==================================================== -->
+
+    <!-- Save flow -->
+    <string name="save_unicast_required">Please enter a complete unicast address or domain</string>
+    <string name="save_broadcast_required">Please enter a complete broadcast address</string>
+    <string name="save_password_failed">Device saved, but SSH password save failed. Please retry.</string>
+    <string name="device_credential_update_failed">Device settings were saved, but credentials could not be updated. Please check them.</string>
+    <string name="save_success">Device configuration saved</string>
+    <string name="save_device_limit">Device limit reached (max 10)</string>
+    <string name="device_unnamed">Unnamed Device</string>
+
+    <!-- Batch wake -->
+    <string name="batch_result">Success: %1$d, Failed: %2$d</string>
+
+    <!-- Wake program scan -->
+    <string name="scan_router_required">Please enter the router address first.</string>
+    <string name="scan_select">Scan Select</string>
+    <string name="scan_scanning_short">Scanning…</string>
+
+    <!-- LAN scan -->
+    <string name="lan_scan_failed">LAN scan failed</string>
+    <string name="lan_scan_broadcast">Broadcast: %1$s</string>
+    <string name="lan_scan_current_broadcast">Current broadcast: %1$s</string>
+
+    <!-- Device management -->
+    <string name="device_manager">Device Management</string>
+    <string name="device_list_title">Saved Devices (max 10)</string>
+    <string name="device_add">Add Device</string>
+    <string name="device_empty">No saved devices</string>
+    <string name="device_show_all">Show all %1$d devices</string>
+    <string name="device_edit">Edit</string>
+    <string name="device_remove">Remove</string>
+    <string name="device_mac_label">Device MAC Address</string>
+    <string name="device_name_label">Device Name</string>
+    <string name="device_scan_add">Scan &amp; Add</string>
+    <string name="device_count">%1$d</string>
+
+    <!-- Other settings -->
+
+    <!-- Private key dialog -->
+    <string name="need_private_key_title">SSH Private Key Required</string>
+    <string name="need_private_key_desc">No SSH private key found for this device. Please select a key file to continue.</string>
+    <string name="need_private_key_action">Select Key</string>
+
+    <!-- SSH incomplete -->
+    <string name="ssh_incomplete_router">SSH Router Address</string>
+    <string name="ssh_incomplete_username">SSH Username</string>
+    <string name="ssh_incomplete_password">SSH Password</string>
+    <string name="ssh_incomplete_key">SSH Private Key</string>
+
+    <!-- MAC incomplete -->
+
+    <!-- Delete device -->
+    <string name="device_remove_failed">Failed to remove device</string>
+
+    <!-- Home state -->
+    <string name="home_no_device">No devices configured</string>
+    <string name="home_selected_count">Selected %1$d · Total %2$d</string>
+    <string name="device_actions">Device actions</string>
+    <string name="action_expand">Expand</string>
+    <string name="action_collapse">Collapse</string>
+    <string name="device_control">Device control</string>
+    <string name="control_hint">Tap the panda to wake all selected devices</string>
+    <string name="control_empty">No devices added yet</string>
+    <string name="control_empty_hint">Go to Device Management to add a device to wake</string>
+    <string name="control_manage_hint">Add or edit devices and access more actions</string>
+
+    <!-- Host Key dialog -->
+
+    <!-- Shortcut service -->
+
+    <!-- Tile lock warning -->
+
+    <!-- Dialog common -->
+    <string name="ssh_password_saved_editable">Saved, editable</string>
+    <string name="unknown_wake_platform">Unknown wake platform</string>
+    <string name="preview_config_mac_invalid">Invalid config: MAC address format error</string>
+    <string name="preview_config_udp_invalid">Invalid config: Invalid UDP port</string>
+    <string name="preview_traditional_wol">Traditional WOL\nTarget:</string>
+    <string name="preview_unicast_unconfigured">Unicast address not set</string>
+    <string name="preview_broadcast_unconfigured">Broadcast address not set</string>
+    <string name="preview_port_label">Port:</string>
+    <string name="preview_mac_label">MAC:</string>
+    <string name="preview_ssh_address_invalid">Invalid config: Invalid SSH address</string>
+    <string name="preview_ssh_username_missing">Invalid config: SSH username not set</string>
+    <string name="preview_ssh_username_invalid">Invalid config: SSH username contains illegal characters</string>
+    <string name="preview_ssh_port_invalid">Invalid config: Invalid SSH port</string>
+    <string name="preview_ssh_prefix">SSH · </string>
+    <string name="unicast_wake">Unicast Wake</string>
+    <string name="broadcast_wake">Broadcast Wake</string>
+    <string name="lan_scan_no_lan">Not connected to Wi-Fi or a wired LAN. Scanning is unavailable.</string>
+    <string name="device_default">Default device</string>
+    <string name="device_collapse_list">Collapse device list</string>
+    <string name="wake_program_scanning">Scanning</string>
+    <!-- Wake program scanning -->
+    <string name="wake_program_scanning_router">Scanning for wake programs on the router…</string>
+    <string name="wake_program_scan_failed">Scan failed</string>
+    <string name="wake_program_not_found">No wake program found</string>
+    <string name="wake_program_not_found_detail">No usable wake program was found.\n\nInstall a wake program on the current router and try scanning again.</string>
+    <string name="wake_program_select_title">Select wake program</string>
+    <string name="wake_program_found">Available wake programs:</string>
+    <string name="wake_program_select_action">Select</string>
+
+    <!-- SSH host keys -->
+    <string name="ssh_host_key_unverified">SSH host key not verified</string>
+
+    <!-- Common actions -->
+    <string name="action_confirm">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <!-- LAN device scanning -->
+    <string name="lan_scan_add_title">Scan to Add</string>
+    <string name="lan_scan_devices_progress">Scanning local network devices…</string>
+    <string name="please_wait">Please wait</string>
+    <string name="lan_scan_unsupported">Active scanning is not supported on this network</string>
+    <string name="lan_scan_manual_entry_hint">You can still enter the MAC address and IP address manually.</string>
+    <string name="lan_scan_no_devices">No recognizable devices were found on the local network.</string>
+    <string name="lan_scan_ready">Ready to scan the current local network.</string>
+    <string name="lan_scan_devices_found">Found %1$d devices</string>
+    <string name="close">Close</string>
+    <!-- Auto-wake and behavior -->
+    <string name="auto_wake_behavior">Global Settings</string>
+    <string name="global_settings_hint">All switches in this card take effect immediately and are saved automatically.</string>
+    <string name="auto_run_app_description">Automatically wake selected devices when the app starts</string>
+    <string name="vibration_feedback">Vibration Feedback</string>
+    <string name="vibration_feedback_description">Provide brief vibration feedback when interacting</string>
+    <string name="realtime_preview">Live Preview</string>
+    <string name="realtime_preview_description">Show a preview of the current or last-edited device configuration</string>
+    <string name="wake_optimization">Wake Optimization</string>
+    <string name="wake_optimization_description">Send two wake packets on the local network. Disable this if it does not help.</string>
+    <!-- Device removal -->
+    <string name="device_remove_title">Remove Device</string>
+    <string name="device_remove_confirmation">Are you sure you want to remove %1$s?</string>
+    <string name="device_remove_success">Device removed</string>
+
+    <!-- Configuration validation -->
+    <string name="ssh_config_incomplete">Incomplete SSH Configuration</string>
+    <string name="complete_the_following_items">Please complete the following items:</string>
+    <string name="continue_editing">Continue Editing</string>
+    <string name="mac_address_incomplete">Incomplete MAC Address</string>
+    <string name="mac_address_incomplete_detail">The MAC address is incomplete. Please continue filling it in.</string>
+    <string name="do_not_save">Don\'t Save</string>
+    <string name="lan_scan_select_device">Select</string>
+    <!-- Launcher shortcuts -->
+    <string name="shortcut_wake_label">Wake: %1$s</string>
+    <string name="shortcut_add_device">Add Device</string>
+    <string name="shortcut_add_device_long_label">Open settings and add a device</string>
+
+    <!-- Shortcut foreground notification -->
+
+    <!-- Authentication -->
+    <string name="lan_scan_subnet_too_large">The local network subnet is too large. Active scanning is temporarily disabled.</string>
+    <string name="ssh_host_key_save_failed">Failed to save the SSH host key. Please try again later.</string>
+    <string name="ssh_host_key_clear_failed">Failed to clear the old SSH host key. Please try again later.</string>
+    <string name="wake_scan_timeout">Scan timed out</string>
+    <string name="ssh_scan_failed">SSH scan failed</string>
+    <string name="wake_scan_output_format_error">Invalid scan output format</string>
+    <string name="unknown_fingerprint">Unknown fingerprint</string>
+    <string name="unknown_wake_platform_driver">Unknown wake platform driver</string>
+    <string name="ssh_local_network_permission_denied">Local network permission was not granted. Unable to scan the router.</string>
+    <string name="ssh_password_save_failed">Failed to save the SSH password. This operation will continue with the password you entered.</string>
+    <string name="ssh_private_key_too_large">The private key exceeds the %1$d KiB limit. Reading stopped.</string>
+    <string name="ssh_output_too_large">SSH output exceeds the %1$d KiB limit. The result is incomplete. Check the remote host. No automatic retry.</string>
+    <string name="ssh_changed_key_details">%1$s\n\nHost: %2$s\nPort: %3$d\nNew fingerprint: %4$s</string>
+    <string name="ssh_credential_read_failed">The saved SSH credential could not be read or decrypted. Enter the password again.</string>
+    <string name="ssh_command_result_unknown">The remote command result could not be confirmed. The command may have executed. Check the target device; no automatic retry.</string>
+    <string name="selection_save_failed">Could not save device selection. Please try again.</string>
+    <string name="device_diagnostics">Device diagnostics</string>
+    <string name="diag_setting_hint">Check wake prerequisites from the device menu without sending a wake command</string>
+    <string name="diag_pending">Not run</string>
+    <string name="diag_passed">Passed</string>
+    <string name="diag_failed">Failed</string>
+    <string name="diag_unknown">Unconfirmed</string>
+    <string name="diag_config">Config</string>
+    <string name="diag_permission">Access</string>
+    <string name="diag_probe">SSH probe</string>
+    <string name="diag_program">Program</string>
+    <string name="diag_target">Target</string>
+    <string name="diag_network">LAN</string>
+    <string name="diag_address">Address</string>
+    <string name="diag_running">Checking…</string>
+    <string name="diag_readonly">Only prerequisites were checked. No wake packet was sent and device power was not tested.</string>
+    <string name="diag_edit">Edit device</string>
+    <string name="diag_again">Run again</string>
+    <string name="udp_port_invalid">Invalid UDP port. Set a port from 1 to 65535 in the device editor.</string>
+    <string name="diag_check_config">Edit the device and review its connection and wake settings.</string>
+    <string name="diag_unknown_platform">The saved wake method is unrecognized. Edit the device and select its platform.</string>
+    <string name="diag_check_credentials">Review the username, authentication method and saved credentials in the device editor.</string>
+    <string name="diag_verify_host">Verify the router fingerprint through a trusted channel before handling the trust prompt in the device editor’s program scan.</string>
+    <string name="diag_check_ssh">Check the router address, port, SSH service, and network connection.\nIf using mobile data, try turning Airplane mode on and off. Run the diagnostics again once the network reconnects.</string>
+    <string name="diag_grant_permission">Local network permission is missing. Grant it in system settings and retry.</string>
+    <string name="diag_permission_clear">The permission check found no block.</string>
+    <string name="diag_vyos_evidence">VyOS environment markers were found. The read-only probe cannot confirm the execute wake-on-lan subcommand or permission to run it.</string>
+    <string name="diag_program_found">The selected program was found remotely. Execution permissions and runtime behavior of extra options were not tested.</string>
+    <string name="diag_no_program">No matching program was detected. Check the router installation and rescan in the device editor.</string>
+    <string name="diag_other_program">The selected program was not detected, but other candidates were found. Rescan in the device editor and check the platform selection.</string>
+    <string name="diag_target_matches">The saved interface or broadcast address matches the probe result. Packet delivery was not tested.</string>
+    <string name="diag_target_unknown">The probe cannot confirm this interface or broadcast address. Compare the saved configuration with the router network settings.</string>
+    <string name="diag_cellular">Cellular data is active. Target LAN access is unconfirmed. Check Wi-Fi or Ethernet.</string>
+    <string name="diag_network_unknown">No usable IPv4 LAN interface could be confirmed. Check Wi-Fi or Ethernet.</string>
+    <string name="diag_network_found">A Wi-Fi or Ethernet interface with an IPv4 address was detected.</string>
+    <string name="diag_resolved">The configured unicast or broadcast address resolved. The target was not probed for online status.</string>
+    <string name="diag_address_failed">The target address could not be resolved. Check its unicast or broadcast address and DNS settings.</string>
+    <string name="diag_interrupted">The check did not produce a reliable result. Review network access and permissions and retry.</string>
+    <string name="scheduled_wake_notification">Running scheduled wake</string>
+    <string name="local_permission_title">Local network access required</string>
+    <string name="local_permission_detail">CandyWake needs local network access. Open app permissions in system settings and enable local network access to use LAN wake and SSH.</string>
+    <string name="open_system_settings">Open system settings</string>
+    <string name="settings_center">Settings</string>
+    <string name="settings_navigation_hint">Tap the left arrow to return or the check mark on the right to save</string>
+    <string name="device_manager_expand_hint">Expand to add devices, wake them and access more actions</string>
+    <string name="mac_field_help">Enter the MAC address of the device to wake. This identifies its wired network adapter.</string>
+    <string name="example">Example: %1$s</string>
+    <string name="device_name_help">Choose a recognizable name for this device</string>
+    <string name="device_name_example">Example: Living room PC, NAS</string>
+    <string name="wake_address_type">Wake address type</string>
+    <string name="wake_address_help">Traditional wake sends a magic packet to the LAN broadcast address. If the target computer has a fixed IP, you can use unicast.</string>
+    <string name="unicast_ip_title">Unicast IP address</string>
+    <string name="unicast_ip_help">Enter the fixed LAN IP of the target computer. Unicast relies on the ARP cache and is generally less reliable than broadcast.</string>
+    <string name="broadcast_ip_title">Broadcast IP address</string>
+    <string name="broadcast_ip_help">Use the broadcast address for this subnet, such as 192.168.1.255, or use 255.255.255.255.</string>
+    <string name="wol_forward_port">WOL forwarding port</string>
+    <string name="wol_forward_help">The default is 9. Change it only for port mapping or custom forwarding on the router.</string>
+    <string name="default_value">Default: %1$s</string>
+    <string name="ssh_host_title">Router / host address</string>
+    <string name="ssh_host_help">Enter the IP address or domain of the SSH host that runs the wake command, usually a router or an always-on computer.</string>
+    <string name="ssh_port_title">SSH service port</string>
+    <string name="ssh_port_help">The default is 22. Enter the configured port if your router uses a different SSH port.</string>
+    <string name="ssh_login_user">SSH username</string>
+    <string name="ssh_login_help">The SSH login account, usually root on OpenWrt or Merlin.</string>
+    <string name="ssh_auth_help">Password login is simpler. Key authentication is more secure and requires installing the public key on the router first.</string>
+    <string name="ssh_key_help">The private key is stored locally for passwordless router login. Import the replacement if you change keys.</string>
+    <string name="ssh_password_help">Used for this SSH login. Enable “Remember” to save it in secure local storage.</string>
+    <string name="ssh_password_prompt">Enter the SSH login password</string>
+    <string name="password_hide">Hide password</string>
+    <string name="password_show">Show password</string>
+    <string name="wake_program_help">Choose a wake program available on the router. If unsure, use the scan option in the dropdown to detect one.</string>
+    <string name="wake_interface">Network interface</string>
+    <string name="etherwake_interface_help">The magic packet is sent from this interface, usually br-lan on OpenWrt. The script adds -i automatically.</string>
+    <string name="wake_extra_options">Additional arguments</string>
+    <string name="etherwake_extra_help">Usually keep -b for broadcast. Use -p to pass a SecureON password when needed.</string>
+    <string name="merlin_interface_title">Merlin interface</string>
+    <string name="merlin_interface_help">Merlin usually uses br0. The script adds -i automatically.</string>
+    <string name="merlin_args_title">Merlin additional arguments</string>
+    <string name="merlin_args_help">Usually keep -b for broadcast.</string>
+    <string name="vyos_interface_title">VyOS interface</string>
+    <string name="vyos_interface_help">VyOS usually uses eth0. The script adds -i automatically.</string>
+    <string name="vyos_args_title">VyOS additional arguments</string>
+    <string name="vyos_args_help">Leave blank unless your platform needs additional arguments.</string>
+    <string name="subnet_broadcast">Subnet broadcast IP</string>
+    <string name="subnet_broadcast_help">Enter the broadcast address for the target subnet, such as 192.168.1.255.</string>
+    <string name="wol_program_port">wol port</string>
+    <string name="program_port_help">The default is 9. Change it only if the router uses a custom forwarding port.</string>
+    <string name="wol_program_args">wol additional arguments</string>
+    <string name="optional_args_help">Optional. Usually left blank.</string>
+    <string name="optional_value">Optional</string>
+    <string name="wakeonlan_program_port">wakeonlan port</string>
+    <string name="wakeonlan_program_args">wakeonlan additional arguments</string>
+    <string name="exit_on_leave_title">Exit on leaving</string>
+    <string name="exit_on_leave_description">Fully exit the app when returning to the home screen if no tasks are running. A notification may appear briefly. Behavior may vary depending on system restrictions.</string>
+    <string name="auto_exit_title">Auto exit</string>
+    <string name="auto_exit_description">When enabled, the app exits after 5 minutes of inactivity in the foreground. In the background, the phone system manages the app.</string>
+    <string name="field_help_description">Help for %1$s</string>
+    <string name="password_retry_message">Password authentication failed. Enter your password again.</string>
+    <plurals name="batch_short_label">
+        <item quantity="one">Wake %1$d device</item>
+        <item quantity="other">Wake %1$d devices</item>
+    </plurals>
+    <plurals name="batch_long_label">
+        <item quantity="one">Wake selected device (%1$d)</item>
+        <item quantity="other">Wake selected devices (%1$d)</item>
+    </plurals>
+    <string name="appearance_save_failed">Could not save appearance. Please try again.</string>
+    <string name="appearance_mode">Appearance</string>
+    <string name="appearance_system">Follow system</string>
+    <string name="appearance_light">Light mode</string>
+    <string name="appearance_dark">Dark mode</string>
+</resources>

@@ -1,0 +1,202 @@
+package ltd.aibit.candywake
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import ltd.aibit.candywake.data.WakeConfigRepository
+import ltd.aibit.candywake.datastore.WakeConfigDataStore
+import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.schedule.ScheduleControlClient
+import ltd.aibit.candywake.schedule.ScheduleDraftWrite
+import ltd.aibit.candywake.schedule.WakeSchedules
+import ltd.aibit.candywake.shortcut.Wol4Shortcuts
+import ltd.aibit.candywake.wake.*
+
+internal class ActivityInteractions(application: Application) : AndroidViewModel(application) {
+    val context: Application get() = getApplication()
+    val dataStore = WakeConfigDataStore(context)
+    val credentials = WakeAuthenticator(context)
+    val repository = WakeConfigRepository(dataStore, credentials)
+    val executor by lazy { WakeExecutor(context, dataStore, credentials) }
+    val auth = AuthenticationController()
+    val schedules by lazy { WakeSchedules(context) }
+    var scheduleEditor by mutableStateOf<ScheduleDraftWrite?>(null)
+        private set
+
+    fun openSchedule(id: String, scope: CoroutineScope = viewModelScope) {
+        if (scheduleEditor == null) scheduleEditor = ScheduleDraftWrite(id, schedules, scope)
+    }
+
+    fun closeSchedule() { scheduleEditor = null }
+    class Notice(val text: String) { var expiresAt = 0L }
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+    val selectionWrites = mutableStateMapOf<String, Unit>()
+    var permissionInFlight by mutableStateOf<Any?>(null)
+    var explainPermission by mutableStateOf(false)
+    var returningFromSettings = false
+    var settings by mutableStateOf<WakeConfigDataStore.Settings?>(null)
+        private set
+    val exitOnLeave get() = settings?.exitOnLeave == true
+    var exitDeadline = 0L
+    val openSettingsOnLaunch = mutableStateOf(false)
+    val shortcutAddRequest = mutableIntStateOf(0)
+    val shortcutWakeRequest = mutableIntStateOf(0)
+    val suppressAutoRunOnLaunch = mutableStateOf(false)
+    val allowAutoRunOnLaunch = mutableStateOf(false)
+    val pendingSingleShortcutDeviceId = mutableStateOf<String?>(null)
+    var handledAdd by mutableIntStateOf(0)
+    var handledWake by mutableIntStateOf(0)
+
+    private val migration = viewModelScope.async(start = CoroutineStart.LAZY) { dataStore.migrateLegacyIfNeeded() }
+    val home = dataStore.home
+        .onStart { migration.await() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+    private var initialized = false
+    fun initialize() {
+        if (initialized) return
+        initialized = true
+        viewModelScope.launch { dataStore.settings.collect { settings = it } }
+        viewModelScope.launch {
+            migration.await()
+            try {
+                if (schedules.startupRecoveryNeeded()) {
+                    ScheduleControlClient.recover(context)
+                }
+            } catch (_: java.io.IOException) {
+                // A later application or system entry can reopen storage.
+            }
+        }
+    }
+
+    private var shortcutSnapshot: Pair<List<WakeConfigDataStore.DeviceRecord>, Set<String>>? = null
+    fun updateShortcuts(devices: List<WakeConfigDataStore.DeviceRecord>, selected: Set<String>) {
+        val snapshot = devices to selected
+        if (snapshot != shortcutSnapshot) {
+            shortcutSnapshot =
+                if (Wol4Shortcuts.update(context, devices, selected)) {
+                    snapshot
+                } else {
+                    null
+                }
+        }
+    }
+
+    fun changeSelection(id: String, checked: Boolean) {
+        if (selectionWrites.put(id, Unit) != null) return
+        viewModelScope.launch {
+            try {
+                if (!repository.setDeviceSelected(id, checked)) message(context.getString(R.string.tile_devices_missing))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                message(context.getString(R.string.selection_save_failed))
+            } finally {
+                selectionWrites.remove(id)
+            }
+        }
+    }
+    fun message(text: String) {
+        notice = Notice(text)
+    }
+    fun acknowledge(shown: Notice) {
+        if (notice === shown) notice = null
+    }
+
+    // Store the target continuation in memory. Only the attached Activity owns the launcher.
+    private var keyOwner: AuthOwner? = null
+    private var keyResult by mutableStateOf<((Uri?) -> Unit)?>(null)
+    var launchKey by mutableStateOf(false)
+        private set
+    private var keyInFlight = false
+    fun pickKey(owner: AuthOwner, result: (Uri?) -> Unit): Boolean {
+        if (keyInFlight || launchKey) return false
+        keyResult = result
+        keyOwner = owner
+        launchKey = true
+        return true
+    }
+    fun keyLaunched() {
+        launchKey = false
+        keyInFlight = true
+    }
+    fun deliverKey(uri: Uri?) {
+        val receive = keyResult
+        keyResult = null
+        keyOwner = null
+        keyInFlight = false
+        receive?.invoke(uri)
+    }
+    fun releaseKey(owner: AuthOwner) {
+        if (owner == keyOwner) {
+            keyResult = null
+            keyOwner = null
+            launchKey = false
+        }
+    }
+
+    private fun sessionScope() = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext[Job]))
+    private var wakeSession: WakeInteraction? = null
+    private var editorSession: EditorInteraction? = null
+    fun wake() = wakeSession ?: WakeInteraction(this, sessionScope()).also { wakeSession = it }
+    val exitBlocked get() = wakeSession?.busy == true || auth.current != null ||
+        editorSession?.pendingScan != null || keyResult != null || permissionInFlight != null || selectionWrites.isNotEmpty()
+    fun editor(config: WakeConfig, id: String?) = editorSession ?: EditorInteraction(this, sessionScope(), config, id).also { editorSession = it }
+    override fun onCleared() {
+        closeSchedule()
+        leaveWake()
+        leaveEditor()
+    }
+    fun leaveEditor() {
+        editorSession?.close()
+        editorSession = null
+        releaseKey(AuthOwner.SCAN)
+    }
+    fun leaveWake() {
+        wakeSession?.close()
+        wakeSession = null
+        releaseKey(AuthOwner.HOME)
+    }
+}
+/**
+ * 取得所选私钥文件的持久读授权。
+ *
+ * 返回 false 时调用方必须保留原有私钥，不能把不可长期访问的 URI 落库。
+ */
+internal fun Context.persistReadAccess(uri: Uri): Boolean {
+    return try {
+        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        true
+    } catch (_: SecurityException) {
+        false
+    }
+}
+
+
+// The actual coroutine owns the busy state. A continuation may start the next step
+// before its predecessor returns, so only the current job clears the slot.
+internal class InteractionTask(private val scope: CoroutineScope) {
+    private var job by mutableStateOf<Job?>(null)
+    val running get() = job != null
+
+    fun launch(block: suspend CoroutineScope.() -> Unit) {
+        val next = scope.launch(start = CoroutineStart.LAZY) {
+            try { block() }
+            finally { if (job === coroutineContext[Job]) job = null }
+        }
+        ltd.aibit.candywake.schedule.ScheduleExitGate.begin()
+        next.invokeOnCompletion { ltd.aibit.candywake.schedule.ScheduleExitGate.end() }
+        job = next
+        next.start()
+    }
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+}

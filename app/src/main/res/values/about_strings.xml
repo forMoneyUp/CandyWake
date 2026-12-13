@@ -1,0 +1,32 @@
+<resources>
+    <string name="ab_donate">捐助</string>
+    <string name="ab_version">版本</string>
+    <string name="ab_licenses">开源声明</string>
+    <string name="ab_thanks">鸣谢</string>
+    <string name="ab_privacy">隐私说明</string>
+    <string name="ab_back">返回</string>
+    <string name="ab_chinese_name">糖心唤醒</string>
+    <string name="ab_brand">CandyWake</string>
+    <string name="ab_motto">简单 · 轻量 · 纯粹</string>
+    <string name="ab_simple">为简单而设计</string>
+    <string name="ab_open">CandyWake · Open Source</string>
+    <string name="ab_dot">·</string>
+    <string name="ab_site">官方网站</string>
+    <string name="ab_feedback">意见反馈</string>
+    <string name="ab_no_browser">无法打开浏览器</string>
+    <string name="ab_no_mail">无法打开邮件应用，可复制反馈邮箱。</string>
+    <string name="ab_copied">邮箱已复制</string>
+    <string name="ab_drink">老板，赏口饮料喝吧！</string>
+    <string name="ab_story">糖心唤醒免费、开源，开发靠热爱，维护靠精力，AI 写代码也得交点伙食费。\n\n如果它刚好解决了您的问题，不妨请开发者喝瓶饮料，顺便给 AI 续点粮。\n\n当然，不捐也完全没关系，好用就常来！</string>
+    <string name="ab_account">支付宝绑定邮箱</string>
+    <string name="ab_payee">收款人：%1$s</string>
+    <string name="ab_copy">复制邮箱</string>
+    <string name="ab_payment">复制邮箱后，可前往支付宝选择转账到支付宝账户，输入邮箱并核对收款人信息，也可通过此邮箱反馈意见。</string>
+    <string name="ab_voluntary">所有捐助均为自愿，不影响任何功能的使用。\n\n感谢每一份支持与认可 ❤️</string>
+    <string name="ab_check">检查新版本</string>
+    <string name="ab_unavailable">无法读取此信息</string>
+    <string name="ab_project_license">糖心唤醒（CandyWake）\nCopyright © 2026 AIBIT\n\n本项目采用 Apache License 2.0 开源许可证。</string>
+    <string name="ab_third_party_licenses">第三方开源组件</string>
+    <string name="ab_credits">糖心唤醒由开发者主导产品设计、功能规划与实际测试，并在人工智能的深度协作下完成开发。\n\nOpenAI · ChatGPT / Codex\n承担本项目绝大部分核心代码贡献、架构设计、功能实现、代码优化、安全审计及测试协作。\n\nDeepSeek\n辅助代码开发、问题排查及独立审计。\n\nGoogle · Gemini\n辅助开发与技术分析。\n\n字节跳动 · 豆包\n辅助功能开发与问题分析。\n\n同时感谢所有开源项目贡献者，以及每一位使用、测试和反馈糖心唤醒的用户。</string>
+    <string name="ab_policy">糖心唤醒（CandyWake）是一款免费、开源的网络唤醒工具。我们重视您的隐私，并遵循最小必要原则处理数据。\n\n1. 数据存储\n设备名称、MAC 地址、网络地址、唤醒配置、应用设置及定时计划均保存在本机。保存的 SSH 密码通过 Android Keystore 提供的密钥加密存储。SSH 私钥按照您授予的文件访问权限读取，主机信任记录保存在本机。\n\n2. 数据收集\n本应用无需注册或登录账号，不主动收集、上传或出售您的个人信息，不集成广告或用户行为追踪服务。\n\n3. 网络访问\n网络访问主要用于传统网络唤醒、SSH 唤醒、网络扫描及设备诊断。相关操作仅在您主动发起或已启用的定时任务执行时进行。\n\n4. 权限使用\n本应用根据功能需要申请本地网络、文件访问及精确闹钟等相关权限。您可以通过系统设置管理相关授权。\n\n5. 后台运行\n定时唤醒由 Android 系统调度。本应用无需常驻后台，任务完成后释放相关运行资源，应用进程由系统管理。\n\n6. 数据删除\n您可以通过删除设备、移除凭据或清除应用数据等方式管理本地数据。系统备份及设备迁移行为取决于应用配置和系统设置。\n\n7. 外部服务\n官方网站及意见反馈通过系统浏览器或邮件应用打开，相关服务适用其各自的隐私政策。\n\n8. 联系我们\n如对本隐私说明有任何疑问，请通过以下方式联系开发者。\n\n官方网站：https://aibit.ltd/\n联系邮箱：1096961020@qq.com\n\nCopyright © 2026 AIBIT</string>
+</resources>

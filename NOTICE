@@ -1,0 +1,9 @@
+CandyWake
+Copyright 2026 AiBit
+
+CandyWake includes third-party software. The component inventory and original
+copyright, attribution and license texts are distributed under licenses/
+and mirrored in app/src/main/assets/licenses/ for the in-app notices.
+See licenses/index.tsv for the files applicable to each component, including
+the Kotlin coroutines and serialization notices. Third-party materials remain
+subject to their respective licenses.

@@ -1,0 +1,58 @@
+package ltd.aibit.candywake.data
+
+import ltd.aibit.candywake.datastore.WakeConfigDataStore
+import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.util.SecurityUtils
+import ltd.aibit.candywake.wake.WakeAuthenticator
+
+class WakeConfigRepository(
+    private val dataStore: WakeConfigDataStore,
+    private val credentials: WakeAuthenticator
+) {
+
+    suspend fun saveConfig(
+        config: WakeConfig
+    ): Boolean {
+        return SecurityUtils.isStorable(config) && dataStore.saveConfig(config)
+    }
+    // =============================================================
+    // 新增设备
+    // =============================================================
+
+    suspend fun addDevice(
+        config: WakeConfig
+    ): String? {
+
+        if (!SecurityUtils.isStorable(config)) {
+            return null
+        }
+
+        return dataStore.addDevice(config)
+    }
+
+    // =============================================================
+    // 最近选择快照
+    // =============================================================
+
+    suspend fun setDeviceSelected(deviceId: String, checked: Boolean): Boolean =
+        dataStore.setDeviceSelected(deviceId, checked)
+
+    // =============================================================
+    // 删除设备
+    // =============================================================
+    suspend fun deleteDevice(deviceId: String): Boolean {
+        if (deviceId.isBlank()) return false
+
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+            if (!dataStore.deleteDevice(deviceId)) return@withContext false
+            try {
+                credentials.clearPassword(deviceId)
+            } finally {
+                credentials.clearPrivateKey(deviceId)
+            }
+            true
+        }
+
+    }
+}
+

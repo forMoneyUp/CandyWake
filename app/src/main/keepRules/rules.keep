@@ -1,0 +1,23 @@
+# =====================================================================
+# SSH 远程唤醒核心库免杀混淆规则（全面降维打击 R8 缺失类报错）
+# =====================================================================
+
+# 1. 保护 JSch 内部的所有类名、反射方法和加密算法不被误杀
+-keep class com.jcraft.jsch.** { *; }
+-keep class com.github.mwiede.jsch.** { *; }
+
+# 2. 保护 AndroidKeyStore 底层依赖的 BouncyCastle 硬件加解密高强度算法
+-keep class org.bouncycastle.** { *; }
+
+# 3. 【核心救星】：强行命令 R8 编译器忽略 JSch 在 Windows、Log4j、Slf4j 以及旧 Java 平台上的缺失类警告
+-dontwarn com.sun.jna.**
+-dontwarn javax.naming.**
+-dontwarn org.apache.logging.log4j.**
+-dontwarn org.slf4j.**
+-dontwarn org.newsclub.net.unix.**
+-dontwarn org.bouncycastle.crypto.generators.MLKEMKeyPairGenerator
+-dontwarn org.bouncycastle.crypto.kems.MLKEMExtractor
+-dontwarn org.bouncycastle.crypto.params.MLKEMKeyGenerationParameters
+-dontwarn org.bouncycastle.crypto.params.MLKEMParameters
+-dontwarn org.bouncycastle.crypto.params.MLKEMPrivateKeyParameters
+-dontwarn org.bouncycastle.crypto.params.MLKEMPublicKeyParameters

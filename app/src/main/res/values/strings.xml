@@ -1,0 +1,394 @@
+<resources>
+    <string name="eth_extra_args_secureon_hint">-p 密码暂未加密存储，按需使用</string>
+    <string name="tile_result_summary">发送 %1$d/%2$d</string>
+    <string name="preview_remark_label">备注：</string>
+    <string name="unnamed_device">未命名设备</string>
+    <string name="batch_remaining_failed">另有 %1$d 台设备失败</string>
+    <string name="wake_result_device">设备：%1$s</string>
+    <!--  应用主名称  -->
+    <string name="app_name">糖心唤醒</string>
+    <!--  首页及关于弹窗用到的资源  -->
+    <string name="click_wake">点击大熊猫头像发送唤醒信号</string>
+    <string name="waking">正在唤醒</string>
+    <string name="about_title">关于应用</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">确定</string>
+    <string name="ssh_private_key_auth_failed">SSH 私钥认证失败，请检查私钥或路由器端的公钥配置。
+    </string>
+    <!--  ==================== 你的 7 处核心报错红线资源 ====================  -->
+    <!--  1. 首页未选择设备提示  -->
+    <string name="tile_no_selected_devices">当前未选择任何设备，请勾选或添加设备！</string>
+    <!--  2. 网页建设中提示  -->
+    <!--  3. 未找到邮件客户端提示  -->
+    <!--  4. 保存主机密钥失败提示  -->
+    <string name="save_host_key_failed">保存 SSH 主机密钥指纹失败，请检查读写权限！</string>
+    <!--  5. 清理旧主机密钥失败提示  -->
+    <string name="clear_old_keys_failed">清除旧的密钥凭证失败！</string>
+    <!--  6. MAC 地址无效提示  -->
+    <string name="mac_invalid">输入的 MAC 地址格式不正确，请重新检查！</string>
+    <!--  7. 快捷方式/临时通知设备丢失提示  -->
+    <string name="tile_devices_missing">目标唤醒设备数据不存在或已被移除！</string>
+    <!--  ====================================================================  -->
+    <!--  配置页及 SSH 相关核心资源  -->
+    <string name="device_config">设备属性配置</string>
+    <string name="traditional_wol">局域网传统唤醒 (传统唤醒魔术包)</string>
+    <string name="ssh_device">远程高级唤醒 (SSH 设备转发指令)</string>
+    <string name="broadcast_address">广播 IP 地址 (例: 255.255.255.255)</string>
+    <string name="unicast_address">单播 IP 地址（例：192.168.1.100）</string>
+    <string name="ssh_password">SSH 密码</string>
+    <string name="remember_password">记住</string>
+    <string name="select_wake_platform">选择宿主路由/目标系统架构</string>
+    <!--  OpenWrt SSH 执行及安全错误信息  -->
+    <string name="ssh_password_empty">SSH 密码不能为空</string>
+    <string name="ssh_exec_timeout">SSH 命令执行超时</string>
+    <string name="ssh_exec_failed">SSH 命令执行失败</string>
+    <string name="exit_code">退出码</string>
+    <string name="output">输出</string>
+    <string name="error">错误</string>
+    <string name="ssh_connect_failed">SSH 连接失败</string>
+    <string name="unknown_error">未知错误</string>
+    <!--  SSH 私钥认证  -->
+    <string name="ssh_key_empty">SSH 私钥不能为空</string>
+    <!--  SSH 主机及配置安全校验  -->
+    <string name="ssh_host_key_changed">SSH 主机密钥发生变化</string>
+    <string name="security_host_invalid">SSH 主机地址不安全或无效</string>
+    <string name="security_username_invalid">SSH 用户名不安全或无效</string>
+    <string name="security_port_invalid">SSH 端口无效</string>
+    <string name="security_mac_tampered">检测到 MAC 地址异常篡改</string>
+    <string name="security_args_too_long">SSH 命令参数长度超过安全限制</string>
+    <string name="security_args_unsafe">SSH 命令参数包含不安全字符</string>
+    <string name="security_base_field_unsafe">基础配置字段包含不安全字符</string>
+    <!--  SSH 鉴权方案  -->
+    <string name="ssh_auth_method">SSH 验证鉴权方式</string>
+    <string name="account_password">账号密码登录</string>
+    <string name="ssh_key">密钥认证登录</string>
+    <string name="import_ssh_key">导入独立SSH私钥文件</string>
+    <string name="no_ssh_key">未检测到有效私钥凭证</string>
+    <string name="has_ssh_key">已成功加载外部安全私钥对</string>
+    <string name="remove_ssh_key">注销并移除当前私钥对</string>
+    <string name="ssh_key_permission_failed">无法长期访问所选私钥文件，已保留原有私钥；请重新选择并允许读取。</string>
+    <string name="ssh_password_auth_failed">SSH 密码认证失败</string>
+    <string name="key_management">密钥管理</string>
+    <!--  各路由器平台架构名称及默认提示  -->
+    <string name="platform_etherwake">etherwake（OpenWrt / Linux）</string>
+    <string name="platform_merlin">ether-wake（华硕梅林）</string>
+    <string name="platform_vyos">wake-on-lan（VyOS / 命令行平台）</string>
+    <string name="platform_wol">wol（Linux）</string>
+    <string name="platform_ubuntu">wakeonlan（OpenWrt / Linux）</string>
+    <string name="platform_unknown">自定未知指令集平台</string>
+    <!--  Tile 唤醒状态  -->
+    <string name="tile_wake_timeout">唤醒操作超时</string>
+    <string name="tile_wake_success_count">唤醒指令已发送 %1$d 台设备</string>
+    <!--  弹窗及安全策略提示  -->
+    <string name="other_settings">全局策略及行为控制</string>
+    <string name="auto_run_app">自动唤醒</string>
+    <!--  执行动作通知  -->
+    <string name="security_alert">安全警告</string>
+    <string name="wake_command_sent">传统局域网唤醒指令已发送！</string>
+    <string name="ssh_host_unconfigured">未检测到路由器 SSH 物理地址</string>
+    <string name="ssh_username_unconfigured">未填写有效的安全用户名</string>
+    <string name="ssh_key_read_failed">外部私钥文件解析或读取故障</string>
+    <string name="ssh_auth_title">请输入 SSH 安全密码验证身份</string>
+    <string name="ssh_exec_success">密码认证成功\n唤醒指令已发送</string>
+    <string name="ssh_key_auth_success">私钥认证成功\n唤醒指令已发送</string>
+    <string name="unicast_unconfigured">请先在传统配置中设置单播地址</string>
+    <string name="broadcast_unconfigured">请先在传统配置中设置广播地址</string>
+    <string name="wake_failed">唤醒操作中断失败</string>
+    <string name="mobile_data_warning_title">移动数据流量网络提醒</string>
+    <string name="mobile_data_warning_desc">您当前正在使用蜂窝数据。传统广播包（WOL）通常只在本地 Wi-Fi 局域网内生效，在流量下发送可能无法触达物理机，确定要继续发送吗？</string>
+    <string name="force_send">继续</string>
+    <string name="verify_host_fingerprint_title">首次连接：验证主机密钥指纹</string>
+    <string name="verify_host_fingerprint_desc">无法确认远程主机的真实性。请仔细核对以下 SSH 密钥指纹，确认安全后请点击信任并建立通信：</string>
+    <string name="trust_and_connect">信任并存储连接</string>
+    <string name="deny">拒绝本次连接</string>
+    <string name="fingerprint_mismatch_title">⚠️ 安全警告：主机指纹不匹配</string>
+    <string name="fingerprint_mismatch_desc">检测到远程主机的 RSA/ECDSA 密钥指纹与系统内留存的记录发生了变更！这可能是因为路由器重装了系统，或者你正在遭受潜在的“中间人攻击 (MITM)”。</string>
+    <string name="wipe_and_retry">擦除旧指纹并强行重试</string>
+    <!-- res/values/strings.xml -->
+    <string name="tile_wake_network_failed">唤醒失败 %1$d 台\n请检查设备配置或网络连接</string>
+    <string name="tile_ssh_password_failed">SSH密码认证失败 %1$d 台\n请检查手机或路由端的密码配置</string>
+    <string name="tile_ssh_key_failed">SSH密钥认证失败 %1$d 台\n请检查手机或路由端的密钥配置</string>
+    <string name="tile_host_key_needed">SSH指纹需要确认 %1$d 台\n请检查手机或路由配置并确认设备指纹</string>
+    <string name="tile_mobile_data_warning">移动数据下传统唤醒指令可能无法送达，请回App操作</string>
+    <string name="eth_interface_auto_i">网卡参数自动补全 -i </string>
+
+    <!--  ====================================================  -->
+    <!--  以下为本次新增，用于 MainActivity / Shortcut / Tile 硬编码抽取  -->
+    <!--  ====================================================  -->
+
+    <!--  保存链路  -->
+    <string name="save_unicast_required">请填写完整的单播地址或域名</string>
+    <string name="save_broadcast_required">请填写完整的广播地址</string>
+    <string name="save_password_failed">设备配置已保存，但 SSH 密码保存失败，请重试</string>
+    <string name="device_credential_update_failed">设备配置已保存，但凭据更新失败，请核对。</string>
+    <string name="save_success">设备配置已保存</string>
+    <string name="save_device_limit">已达到最多 10 台设备</string>
+    <string name="device_unnamed">未命名设备</string>
+
+    <!--  批量唤醒  -->
+    <string name="batch_result">成功 %1$d 台，失败 %2$d 台</string>
+
+    <!--  唤醒程序扫描  -->
+    <string name="scan_router_required">请先输入路由地址。</string>
+    <string name="scan_select">扫描选择</string>
+    <string name="scan_scanning_short">正在扫描…</string>
+
+    <!--  局域网扫描  -->
+    <string name="lan_scan_failed">局域网扫描失败</string>
+    <string name="lan_scan_broadcast">广播地址：%1$s</string>
+    <string name="lan_scan_current_broadcast">当前广播地址：%1$s</string>
+
+    <!--  设备管理  -->
+    <string name="device_manager">设备管理</string>
+    <string name="device_list_title">已保存设备（最多 10 台）</string>
+    <string name="device_add">新增设备</string>
+    <string name="device_empty">暂无已保存设备</string>
+    <string name="device_show_all">查看全部 %1$d 台设备</string>
+    <string name="device_edit">设备编辑</string>
+    <string name="device_remove">设备移除</string>
+    <string name="device_mac_label">设备 MAC 地址</string>
+    <string name="device_name_label">设备备注名称</string>
+    <string name="device_scan_add">扫描添加</string>
+    <string name="device_count">%1$d 台</string>
+
+    <!--  其他设置  -->
+
+    <!--  私钥弹窗  -->
+    <string name="need_private_key_title">需要 SSH 私钥</string>
+    <string name="need_private_key_desc">当前设备未找到 SSH 私钥，请选择私钥文件后继续唤醒。</string>
+    <string name="need_private_key_action">选择私钥</string>
+
+    <!--  SSH 配置不完整  -->
+    <string name="ssh_incomplete_router">SSH 路由地址</string>
+    <string name="ssh_incomplete_username">SSH 用户名</string>
+    <string name="ssh_incomplete_password">SSH 密码</string>
+    <string name="ssh_incomplete_key">SSH 私钥</string>
+
+    <!--  MAC 不完整  -->
+
+    <!--  删除设备  -->
+    <string name="device_remove_failed">移除设备失败</string>
+    <string name="tile_local_network_permission_needed">有 %1$d 台设备缺少附近设备权限，请返回应用授权后重新使用磁贴。</string>
+
+    <!--  首页状态  -->
+    <string name="home_no_device">尚未配置设备</string>
+    <string name="home_selected_count">已选 %1$d 台 · 共 %2$d 台</string>
+    <string name="device_actions">设备操作</string>
+    <string name="action_expand">展开</string>
+    <string name="action_collapse">收起</string>
+    <string name="device_control">设备控制</string>
+    <string name="control_hint">点击熊猫头像唤醒所有已选设备</string>
+    <string name="control_empty">尚未添加设备</string>
+    <string name="control_empty_hint">请前往设备管理添加唤醒设备</string>
+    <string name="control_manage_hint">可添加、编辑设备及执行更多操作</string>
+
+    <!--  Host Key 弹窗  -->
+
+    <!--  Shortcut 服务  -->
+
+    <!--  Tile 锁屏提示  -->
+
+    <!--  弹窗通用  -->
+    <string name="ssh_password_saved_editable">密码已保存，可修改</string>
+    <string name="unknown_wake_platform">未知唤醒平台</string>
+    <string name="preview_config_mac_invalid">配置无效：MAC 地址格式错误</string>
+    <string name="preview_config_udp_invalid">配置无效：UDP 端口无效</string>
+    <string name="preview_traditional_wol">传统 WOL\n目标：</string>
+    <string name="preview_unicast_unconfigured">未设置单播地址</string>
+    <string name="preview_broadcast_unconfigured">未设置广播地址</string>
+    <string name="preview_port_label">端口：</string>
+    <string name="preview_mac_label">MAC：</string>
+
+    <string name="preview_ssh_address_invalid">配置无效：SSH 地址无效</string>
+    <string name="preview_ssh_username_missing">配置无效：SSH 用户名未设置</string>
+    <string name="preview_ssh_username_invalid">配置无效：SSH 用户名包含非法字符</string>
+    <string name="preview_ssh_port_invalid">配置无效：SSH 端口无效</string>
+    <string name="preview_ssh_prefix">SSH · </string>
+    <string name="unicast_wake">单播唤醒</string>
+    <string name="broadcast_wake">广播唤醒</string>
+    <string name="lan_scan_no_lan">当前未连接 Wi-Fi 或有线局域网，无法扫描</string>
+    <string name="device_default">默认设备</string>
+    <string name="device_collapse_list">收起设备列表</string>
+    <!-- 唤醒程序扫描 -->
+    <string name="wake_program_scanning">正在扫描</string>
+    <string name="wake_program_scanning_router">正在扫描路由中的唤醒程序…</string>
+    <string name="wake_program_scan_failed">扫描失败</string>
+    <string name="wake_program_not_found">未发现唤醒程序</string>
+    <string name="wake_program_not_found_detail">未发现可用的唤醒程序。\n\n建议在当前路由安装唤醒程序后再尝试扫描。</string>
+    <string name="wake_program_select_title">选择唤醒程序</string>
+    <string name="wake_program_found">发现可用的唤醒程序：</string>
+    <string name="wake_program_select_action">选择</string>
+
+    <!-- SSH 主机密钥 -->
+    <string name="ssh_host_key_unverified">SSH 主机密钥未验证</string>
+    <!-- 通用操作 -->
+    <string name="action_confirm">确定</string>
+    <string name="action_cancel">取消</string>
+    <!-- 局域网扫描添加 -->
+    <string name="lan_scan_add_title">扫描添加</string>
+    <string name="lan_scan_devices_progress">正在扫描局域网设备…</string>
+    <string name="please_wait">请稍候</string>
+    <string name="lan_scan_unsupported">当前网络暂不支持主动扫描</string>
+    <string name="lan_scan_manual_entry_hint">你仍然可以手动填写 MAC 和 IP 地址。</string>
+    <string name="lan_scan_no_devices">没有发现可识别的局域网设备。</string>
+    <string name="lan_scan_ready">准备扫描当前局域网。</string>
+
+    <string name="lan_scan_devices_found">发现 %1$d 台设备</string>
+    <string name="close">关闭</string>
+    <!-- 自动唤醒及行为 -->
+    <string name="auto_wake_behavior">全局设置</string>
+    <string name="global_settings_hint">此卡片内的开关即时生效，无需手动保存。</string>
+    <string name="auto_run_app_description">启动程序后自动唤醒已选设备</string>
+    <string name="vibration_feedback">震动反馈</string>
+    <string name="vibration_feedback_description">操作时提供短暂震动反馈</string>
+    <string name="realtime_preview">实时预览</string>
+    <string name="realtime_preview_description">显示当前或最后编辑设备配置预览</string>
+    <string name="wake_optimization">唤醒优化</string>
+    <string name="wake_optimization_description">传统局域网发送两次唤醒指令，无效请关闭。</string>
+    <!-- 设备删除 -->
+    <string name="device_remove_title">移除设备</string>
+    <string name="device_remove_confirmation">确定要移除 %1$s 吗？</string>
+    <string name="device_remove_success">设备已移除</string>
+
+    <!-- 配置检查 -->
+    <string name="ssh_config_incomplete">SSH 配置不完整</string>
+    <string name="complete_the_following_items">请完善以下项目：</string>
+    <string name="continue_editing">继续填写</string>
+    <string name="mac_address_incomplete">MAC 地址不完整</string>
+    <string name="mac_address_incomplete_detail">当前 MAC 地址格式不完整，请继续填写。</string>
+    <string name="do_not_save">不保存</string>
+    <string name="lan_scan_select_device">选择</string>
+    <!-- 桌面快捷方式 -->
+    <string name="shortcut_wake_label">唤醒：%1$s</string>
+    <string name="shortcut_add_device">新增设备</string>
+    <string name="shortcut_add_device_long_label">打开配置面板并新增设备</string>
+
+    <!-- Shortcut 前台通知 -->
+
+    <!-- 认证 -->
+    <string name="lan_scan_subnet_too_large">当前局域网网段过大，暂不执行主动扫描</string>
+    <string name="ssh_host_key_save_failed">SSH 主机密钥保存失败，请稍后重试。</string>
+    <string name="ssh_host_key_clear_failed">旧 SSH 主机密钥清除失败，请稍后重试。</string>
+    <string name="wake_scan_timeout">扫描超时</string>
+    <string name="ssh_scan_failed">SSH 扫描失败</string>
+    <string name="wake_scan_output_format_error">扫描输出格式异常</string>
+    <string name="unknown_fingerprint">未知指纹</string>
+    <string name="unknown_wake_platform_driver">未知的唤醒平台驱动</string>
+
+    <string name="ssh_local_network_permission_denied">未获得本地网络权限，无法扫描局域网路由器。</string>
+    <string name="ssh_password_save_failed">SSH 密码保存失败，本次操作将继续使用刚输入的密码。</string>
+    <string name="ssh_private_key_too_large">私钥文件超过 %1$d KiB 上限，已停止读取。</string>
+    <string name="ssh_output_too_large">SSH 输出超过 %1$d KiB 上限，结果不完整，请检查远端。不会自动重试。</string>
+    <string name="ssh_changed_key_details">%1$s\n\n目标主机：%2$s\n端口：%3$d\n新指纹：%4$s</string>
+    <string name="ssh_credential_read_failed">已保存的 SSH 凭据读取或解密失败，请重新输入密码。</string>
+    <string name="ssh_command_result_unknown">未能确认远端命令的执行结果。命令可能已经执行，请检查目标设备；不会自动重试。</string>
+    <string name="selection_save_failed">设备勾选状态保存失败，请重试</string>
+    <string name="device_diagnostics">设备诊断</string>
+    <string name="diag_setting_hint">在设备菜单中检查唤醒条件，不发送唤醒指令</string>
+    <string name="diag_pending">未执行</string>
+    <string name="diag_passed">通过</string>
+    <string name="diag_failed">失败</string>
+    <string name="diag_unknown">无法确认</string>
+    <string name="diag_config">配置</string>
+    <string name="diag_permission">权限</string>
+    <string name="diag_probe">SSH 探测</string>
+    <string name="diag_program">程序</string>
+    <string name="diag_target">目标参数</string>
+    <string name="diag_network">局域网</string>
+    <string name="diag_address">目标地址</string>
+    <string name="diag_running">正在检查，请稍候…</string>
+    <string name="diag_readonly">仅检查唤醒条件。未发送唤醒包，也未检查设备开机状态。</string>
+    <string name="diag_edit">编辑设备</string>
+    <string name="diag_again">重新诊断</string>
+    <string name="udp_port_invalid">UDP 端口无效，请在设备编辑中设置为 1 至 65535。</string>
+    <string name="diag_check_config">请编辑设备，核对对应的连接设置和唤醒参数。</string>
+    <string name="diag_unknown_platform">无法识别已保存的唤醒方式。请编辑设备并重新选择平台。</string>
+    <string name="diag_check_credentials">请核对该设备的用户名和认证方式，并在设备编辑中检查已保存的凭据。</string>
+    <string name="diag_verify_host">请通过可信渠道核对路由器的真实主机指纹，再在设备编辑的程序扫描中处理信任请求。</string>
+    <string name="diag_check_ssh">请核对路由地址、端口、SSH 服务和网络连接。\n若使用移动网络，可尝试开启后关闭飞行模式，待网络恢复后重新诊断。</string>
+    <string name="diag_grant_permission">缺少本地网络权限。请在系统设置中为本应用授权后重试。</string>
+    <string name="diag_permission_clear">当前权限检查未发现阻断。</string>
+    <string name="diag_vyos_evidence">发现 VyOS 环境标记，但只读探测无法确认 execute wake-on-lan 子命令及执行权限。</string>
+    <string name="diag_program_found">已在远端发现所选程序。执行权限及额外参数的运行效果未经测试。</string>
+    <string name="diag_no_program">扫描未发现匹配程序。请检查路由器是否安装相应工具，再在设备编辑中重新扫描。</string>
+    <string name="diag_other_program">未检测到当前所选程序，但发现了其他候选程序。平台可能选错，请在设备编辑中扫描并重新选择。</string>
+    <string name="diag_target_matches">保存的接口或广播地址与扫描发现的值一致。未测试数据包能否送达。</string>
+    <string name="diag_target_unknown">扫描结果无法确认当前接口或广播地址。请核对设备配置与路由器网络设置。</string>
+    <string name="diag_cellular">当前活动网络为移动网络，无法确认目标局域网可达。请检查 Wi-Fi 或以太网连接。</string>
+    <string name="diag_network_unknown">未能确认可用的 IPv4 局域网接口。请检查 Wi-Fi 或以太网。</string>
+    <string name="diag_network_found">检测到具有 IPv4 地址的 Wi-Fi 或以太网接口。</string>
+    <string name="diag_resolved">已解析当前单播或广播地址。未探测目标设备是否在线。</string>
+    <string name="diag_address_failed">目标地址无法解析。请检查当前单播或广播地址以及 DNS 设置。</string>
+    <string name="diag_interrupted">当前检查未能取得可靠结果。请检查网络及应用访问权限后重试。</string>
+    <string name="scheduled_wake_notification">正在执行定时唤醒</string>
+    <string name="local_permission_title">需要本地网络权限</string>
+    <string name="local_permission_detail">CandyWake 尚未获得本地网络权限。请前往手机系统的应用权限管理页面，手动开启本地网络权限。开启后，局域网唤醒和 SSH 功能才能正常使用。</string>
+    <string name="open_system_settings">前往系统设置</string>
+    <string name="settings_center">设置中心</string>
+    <string name="settings_navigation_hint">点左侧箭头返回 · 右侧勾是保存</string>
+    <string name="device_manager_expand_hint">展开后可添加设备、执行唤醒等操作</string>
+    <string name="mac_field_help">填写需要待唤醒的设备的 MAC 地址，即有线网卡的唯一硬件地址</string>
+    <string name="example">例如：%1$s</string>
+    <string name="device_name_help">为设备设置一个便于识别的名称</string>
+    <string name="device_name_example">例如：客厅电脑、NAS</string>
+    <string name="wake_address_type">唤醒地址类型</string>
+    <string name="wake_address_help">传统唤醒会把魔术包发到局域网广播地址；如果目标电脑 IP 固定，也可以改成单播。</string>
+    <string name="unicast_ip_title">单播 IP 地址</string>
+    <string name="unicast_ip_help">填目标电脑在局域网里的固定 IP；单播依赖 ARP 缓存，成功率一般不如广播。</string>
+    <string name="broadcast_ip_title">广播 IP 地址</string>
+    <string name="broadcast_ip_help">一般填当前网段的广播地址，例如 192.168.1.255；也可以填 255.255.255.255。</string>
+    <string name="wol_forward_port">WOL 转发端口</string>
+    <string name="wol_forward_help">默认 9；只有路由器做过端口映射或自定义转发时才需要改。</string>
+    <string name="default_value">默认：%1$s</string>
+    <string name="ssh_host_title">路由器 / 主机地址</string>
+    <string name="ssh_host_help">执行唤醒命令的 SSH 主机，通常是路由器或常开的小主机，可填 IP 或域名。</string>
+    <string name="ssh_port_title">SSH 服务端口</string>
+    <string name="ssh_port_help">默认 22；路由器改过 SSH 端口时填实际端口。</string>
+    <string name="ssh_login_user">SSH 登录用户名</string>
+    <string name="ssh_login_help">用于 SSH 登录的账号，OpenWrt / 梅林一般是 root。</string>
+    <string name="ssh_auth_help">账号密码登录最省事；密钥认证更安全，需要先把公钥放到路由器上。</string>
+    <string name="ssh_key_help">私钥只保存在本机，用于免密登录路由器；换密钥时重新导入即可。</string>
+    <string name="ssh_password_help">只用于本次 SSH 登录；打开“记住”后会保存在本机安全存储里。</string>
+    <string name="ssh_password_prompt">请输入 SSH 登录密码</string>
+    <string name="password_hide">隐藏密码</string>
+    <string name="password_show">显示密码</string>
+    <string name="wake_program_help">选择路由器上实际能用的唤醒命令程序；不确定就点下拉里的“扫描选择”自动探测。</string>
+    <string name="wake_interface">网卡接口</string>
+    <string name="etherwake_interface_help">魔术包从这块网卡发出，OpenWrt 一般是 br-lan，脚本会自动补 -i 参数。</string>
+    <string name="wake_extra_options">附加参数</string>
+    <string name="etherwake_extra_help">一般保持 -b（广播）即可；需要 SecureON 加密密码时用 -p 传入。</string>
+    <string name="merlin_interface_title">梅林网卡</string>
+    <string name="merlin_interface_help">梅林固件里通常填 br0，脚本会自动补 -i 参数。</string>
+    <string name="merlin_args_title">梅林附加参数</string>
+    <string name="merlin_args_help">一般保持 -b（广播）即可，通常不用改。</string>
+    <string name="vyos_interface_title">VyOS 网卡</string>
+    <string name="vyos_interface_help">VyOS 里一般填 eth0，脚本会自动补 -i 参数。</string>
+    <string name="vyos_args_title">VyOS 附加参数</string>
+    <string name="vyos_args_help">留空即可，特殊平台才需要补充。</string>
+    <string name="subnet_broadcast">子网广播 IP</string>
+    <string name="subnet_broadcast_help">填目标网段的广播地址，例如 192.168.1.255。</string>
+    <string name="wol_program_port">wol 专属端口</string>
+    <string name="program_port_help">默认 9，路由器自定义转发端口时才改。</string>
+    <string name="wol_program_args">wol 附加参数</string>
+    <string name="optional_args_help">可选，一般留空。</string>
+    <string name="optional_value">可选</string>
+    <string name="wakeonlan_program_port">wakeonlan 专属端口</string>
+    <string name="wakeonlan_program_args">wakeonlan 附加参数</string>
+    <string name="exit_on_leave_title">离开退出</string>
+    <string name="exit_on_leave_description">返回桌面且无任务运行时，自动完全退出应用。可能短暂显示通知，实际效果受系统限制。</string>
+    <string name="auto_exit_title">自动退出</string>
+    <string name="auto_exit_description">启用后应用在前台时无操作满 5 分钟自动退出。进入后台时不生效，由手机系统自动管理</string>
+    <string name="field_help_description">%1$s 说明</string>
+    <string name="password_retry_message">密码认证失败，请重新输入密码。</string>
+    <plurals name="batch_short_label">
+        <item quantity="other">批量唤醒%1$d台</item>
+    </plurals>
+    <plurals name="batch_long_label">
+        <item quantity="other">唤醒已选设备（%1$d台）</item>
+    </plurals>
+    <string name="appearance_save_failed">外观设置保存失败，请重试。</string>
+    <string name="appearance_mode">外观模式</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色模式</string>
+    <string name="appearance_dark">深色模式</string>
+</resources>

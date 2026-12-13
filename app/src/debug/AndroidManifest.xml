@@ -1,0 +1,34 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only independent-process probe. No DataStore or credentials. -->
+        <service
+            android:name=".debug.ScheduleProbeService"
+            android:exported="false"
+            android:process=":schedule"
+            android:foregroundServiceType="shortService" />
+
+        <receiver
+            android:name=".debug.ScheduleProbeReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".debug.CredentialProbeWriter"
+            android:enabled="true"
+            android:exported="false" />
+
+        <receiver
+            android:name=".debug.CredentialProbeReader"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":schedule" />
+
+        <receiver
+            android:name=".debug.ScheduleExitProbeReceiver"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":schedule" />
+    </application>
+</manifest>
+
