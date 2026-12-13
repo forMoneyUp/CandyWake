@@ -38,7 +38,17 @@ CandyWake 是一款轻量的 Android 网络唤醒工具。无论在家中使用�
 
 支持 SSH 密码和私钥认证。记住的密码使用 Android Keystore 管理的密钥加密保存，未知或变化的主机指纹须经用户确认，后台任务不会自动信任新密钥。配置和计划保存在本机，不依赖 CandyWake 云端中转服务。
 
-<!-- SCREENSHOT![29474.jpg](docs/images/29474.jpg)S:![29481.jpg](docs/images/29481.jpg) 在此插入真实 1.0 应用截图；没![29477.jpg](docs/images/29477.jpg)有截图![29480.jpg](docs/images/29480.jpg)时保留本注![29478.jpg](docs/image![29479.jpg](docs/images/29479.jpg)s/29478.jpg)释即可。 -->
+## 应用截图
+
+<p align="center">
+  <img src="docs/images/29474.jpg" width="30%">
+  <img src="docs/images/29475.jpg" width="30%">
+  <img src="docs/images/29477.jpg" width="30%">
+  <img src="docs/images/29478.jpg" width="30%">
+  <img src="docs/images/29479.jpg" width="30%">
+  <img src="docs/images/29480.jpg" width="30%">
+  <img src="docs/images/29481.jpg" width="30%">
+</p>
 
 ## 实测体验
 

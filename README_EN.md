@@ -39,8 +39,17 @@ An optional system alarm mode can improve scheduling reliability on certain devi
 
 Supports SSH password and private-key authentication. Remembered passwords are encrypted using keys managed by Android Keystore. Unknown or changed SSH host keys require explicit user confirmation, and background tasks never automatically trust new keys. Device configurations and schedules are stored locally, without relying on a CandyWake cloud relay.
 
-<!-- SCREENSHOT![29475.jpg](do![2![29481.jpg](docs/images/29481.jpg)9479![29480.jpg](docs/images/29480.jpg).jpg](docs/images/29479.jpg)cs/i![29478.jpg](docs/images/29478.jpg)mages/29475.jpg)S:![29474.jpg](docs/images/29474.jpg) Insert real 1.0 app screenshots here; leave this comment if none are available. -->
-![29477.jpg](docs/images/29477.jpg)
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/29474.jpg" width="30%">
+  <img src="docs/images/29475.jpg" width="30%">
+  <img src="docs/images/29477.jpg" width="30%">
+  <img src="docs/images/29478.jpg" width="30%">
+  <img src="docs/images/29479.jpg" width="30%">
+  <img src="docs/images/29480.jpg" width="30%">
+  <img src="docs/images/29481.jpg" width="30%">
+</p>
 ## Real-World Performance
 
 | Metric | 1.0 observation or release data |
