@@ -13,7 +13,11 @@ class WakeConfigRepository(
     suspend fun saveConfig(
         config: WakeConfig
     ): Boolean {
-        return SecurityUtils.isStorable(config) && dataStore.saveConfig(config)
+        if (!SecurityUtils.isStorable(config) || !dataStore.saveConfig(config)) return false
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            credentials.forgetEndpoint(config.id, config)
+        }
+        return true
     }
     // =============================================================
     // 新增设备

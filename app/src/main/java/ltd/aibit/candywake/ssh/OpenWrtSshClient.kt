@@ -23,6 +23,7 @@ import java.net.Socket
 import java.net.UnknownHostException
 import java.util.Properties
 import com.jcraft.jsch.HostKey
+import ltd.aibit.candywake.model.hosts
 import com.jcraft.jsch.HostKeyRepository
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
@@ -754,6 +755,54 @@ class OpenWrtSshClient(
             }
         }
     }
+    internal fun untrusted(config: WakeConfig): List<String> {
+        val repo = FileHostKeyRepository(getKnownHostsFile())
+        return config.hosts().filter { address ->
+            val host = normalizeRouterHost(address)
+            val id = if (config.sshPort == 22) host else "[$host]:" + config.sshPort
+            repo.getHostKey(id, null).isNullOrEmpty()
+        }
+    }
+
+    // Stop at the host check, after key exchange and before user authentication.
+    // Confirm over a fresh connection, never by writing cached fingerprint text.
+    internal suspend fun inspectHostKey(
+        config: WakeConfig, timeout: Int, expected: String? = null
+    ): SshIssue? {
+        ensureOperationActive()
+        val repo = FileHostKeyRepository(getKnownHostsFile())
+        val js = JSch()
+        val saved = expected?.let { ConfirmedHostKeyRepository(repo, js, it, false) }
+        var checked = false
+        var result: SshIssue? = null
+        js.hostKeyRepository = object : HostKeyRepository by repo {
+            override fun check(host: String, key: ByteArray): Int {
+                ensureThreadActive()
+                val fingerprint = HostKey(host, key).getFingerPrint(js)
+                result = when (repo.check(host, key)) {
+                    HostKeyRepository.CHANGED -> SshIssue.HostKeyChanged(fingerprint)
+                    HostKeyRepository.OK -> null
+                    else -> if (saved == null) SshIssue.HostKeyUnknown(fingerprint)
+                        else { saved.check(host, key); saved.issue }
+                }
+                checked = true
+                throw com.jcraft.jsch.JSchException("Host key inspection complete")
+            }
+        }
+        val session = js.getSession(config.sshUsername.trim(), normalizeRouterHost(config.routerHost), config.sshPort)
+        return try {
+            session.setConfig("StrictHostKeyChecking", "yes")
+            session.connectCancellable(timeout)
+            SshIssue.Unexpected(SshPhase.HOST_KEY_VERIFY, "MissingKey")
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            ensureOperationActive()
+            if (checked) result else repo.lastIssue ?: classifySshFailure(e, SshPhase.CONNECT, SshAuthMethod.PASSWORD)
+        } finally {
+            session.disconnect()
+        }
+    }
+
     /** 返回 null 表示真实指纹已核验并落盘；认证失败不撤销已经完成的信任确认。 */
     suspend fun acceptAndSaveHostKey(
         config: WakeConfig,

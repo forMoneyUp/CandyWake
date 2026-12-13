@@ -40,6 +40,34 @@ class SshEndToEndTest {
         assertNull("Real fingerprint trust failed: $issue", issue)
         assertTrue(File(dir, "known_hosts").length() > 0)
     }
+    @Test fun inspectOnlyAndSkipUntrustedWithoutSendingTwice() = runBlocking {
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val client = OpenWrtSshClient(isolated)
+        val alias = config.copy(routerHost = "localhost")
+        val issue = withContext(Dispatchers.IO) { client.inspectHostKey(alias, 3000) }
+        assertTrue(issue is SshIssue.HostKeyUnknown)
+        assertEquals(InstrumentationRegistry.getArguments().getString("sshTestFingerprint"),
+            (issue as SshIssue.HostKeyUnknown).fingerprint)
+        val failed = withContext(Dispatchers.IO) { client.inspectHostKey(alias, 3000, "SHA256:bad") }
+        assertTrue(failed is SshIssue.HostKeyStorageFailed)
+        assertEquals(listOf(alias.routerHost), client.untrusted(alias))
+        val executor = WakeExecutor(isolated)
+        val multi = alias.copy(alternateHosts = listOf(config.routerHost))
+        assertTrue(executor.authenticator.savePassword(config.id, password))
+        var sends = 0
+        val result = executor.execute(multi, null) { sends++ }
+        assertTrue(result is WakeExecutor.Result.Success)
+        assertEquals(1, sends)
+        assertEquals(listOf(alias.routerHost), client.untrusted(alias))
+        val routes = SshRoutes(isolated)
+        routes.markReviewed(multi, "WIFI")
+        assertFalse(routes.reviewed(multi, "CELLULAR"))
+        assertFalse(routes.reviewed(multi.copy(sshPort = 23), "WIFI"))
+        assertTrue(routes.reviewed(multi, "WIFI"))
+    }
+
     @Test fun fallbackAndTerminalOutcomes() = runBlocking {
         val isolated = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this

@@ -33,6 +33,10 @@ internal fun Context.sshCommandMessage(message: String, output: String, errorOut
 }
 
 /** 业务结果保持结构化；只有展示时才读取既有本地化资源。 */
+internal fun Context.sshIssueMessage(problem: WakeExecutor.Result.SshProblem): String =
+    if (problem.failures.size < 2) sshIssueMessage(problem.issue)
+    else problem.failures.entries.joinToString("\n") { (address, issue) -> "$address · " + sshIssueMessage(issue) }
+
 internal fun Context.sshIssueMessage(issue: SshIssue, owner: AuthOwner = AuthOwner.HOME): String = when (issue) {
     is SshIssue.InvalidConfig -> getString(when (issue.reason) {
         SshConfigError.HOST -> R.string.security_host_invalid

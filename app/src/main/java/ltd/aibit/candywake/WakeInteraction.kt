@@ -31,6 +31,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
     private var pendingWake by mutableStateOf<PendingWake?>(null)
     private var batchDevices by mutableStateOf(emptyList<WakeConfigDataStore.DeviceRecord>())
     private val batchActive get() = batchDevices.isNotEmpty()
+    private var manualBatch = false
     private var batchIndex = 0
     private var batchSuccessCount = 0
     private var batchFailedCount = 0
@@ -161,7 +162,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
 
             is WakeExecutor.Result.SshProblem -> {
                 if (!showAuthenticationState(config, result, origin)) {
-                    onMessage("$deviceTitle\n${context.sshIssueMessage(result.issue)}")
+                    onMessage("$deviceTitle\n${context.sshIssueMessage(result)}")
                 }
             }
         }
@@ -170,7 +171,8 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
     fun wakeDevice(
         target: WakeConfig,
         userInitiated: Boolean = true,
-        origin: WakeOrigin = WakeOrigin.HOME
+        origin: WakeOrigin = WakeOrigin.HOME,
+        manual: Boolean = true
     ) {
         if (busy) return
 
@@ -190,7 +192,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                 executor.vibrateOnce()
             }
 
-            val result = executor.execute(target)
+            val result = if (manual) host.interactiveWake(target) ?: return@launch else executor.execute(target)
 
             processResult(target, result, origin)
         }
@@ -203,7 +205,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
             is WakeExecutor.Result.Success -> batchSuccessCount++
             is WakeExecutor.Result.NeedLocalNetworkPermission -> return
             is WakeExecutor.Result.Failed -> recordFailure(config) { result.message }
-            is WakeExecutor.Result.SshProblem -> recordFailure(config) { context.sshIssueMessage(result.issue) }
+            is WakeExecutor.Result.SshProblem -> recordFailure(config) { context.sshIssueMessage(result) }
         }
         batchIndex++
     }
@@ -236,7 +238,9 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                     }
                 }
 
-                when (val result = executor.execute(config)) {
+                val result = if (manualBatch) host.interactiveWake(config) else executor.execute(config)
+                when (result) {
+                    null -> { resetBatchState(); return@launch }
 
                     is WakeExecutor.Result.NeedLocalNetworkPermission -> {
                         requestPermission {
@@ -297,7 +301,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         }
     }
     fun wakeNow(
-        selected: List<WakeConfigDataStore.DeviceRecord>, userInitiated: Boolean = true
+        selected: List<WakeConfigDataStore.DeviceRecord>, userInitiated: Boolean = true, manual: Boolean = true
     ) {
         if (busy) return
         if (selected.isEmpty()) {
@@ -318,11 +322,13 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         if (selected.size == 1) {
             wakeDevice(
                 target = selected[0].config,
-                userInitiated = false
+                userInitiated = false,
+                manual = manual
             )
             return
         }
 
+        manualBatch = manual
         batchDevices = selected
 
         batchIndex = 0
@@ -336,7 +342,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
 
     private suspend fun PendingWake.complete(outcome: WakeExecutor.Result) {
         if (config.alternateHosts.isNotEmpty() && endpoint.alternateHosts.isEmpty() && outcome is WakeExecutor.Result.Success) {
-            withContext(Dispatchers.IO) { wakeAuthenticator.rememberEndpoint(endpoint) }
+            withContext(Dispatchers.IO) { wakeAuthenticator.rememberEndpoint(config, endpoint.routerHost) }
         }
         // A second prompt (e.g. password after trust) stays on the original endpoint.
         val pinned = if (outcome is WakeExecutor.Result.SshProblem && outcome.endpoint == null)
@@ -398,6 +404,17 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         val pending = pendingWake
             ?: return
 
+        if (pending.config.alternateHosts.isNotEmpty() && resolution !is AuthResolution.Dismissed) {
+            val snapshot = pending.config
+            val current = host.home.value?.devices?.firstOrNull { it.id == snapshot.id }?.config
+            if (current?.copy(lastUsedTime = snapshot.lastUsedTime) != snapshot) {
+                pending.result.privateKeyBytes?.fill(0)
+                pendingWake = null
+                if (batchActive) resetBatchState()
+                onMessage(wakeResources.getString(R.string.security_alert))
+                return
+            }
+        }
         when (resolution) {
 
             is AuthResolution.Dismissed -> {
@@ -514,7 +531,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
     fun autoWake(selected: List<WakeConfigDataStore.DeviceRecord>) {
         scope.launch {
             delay(300.milliseconds)
-            wakeNow(selected, userInitiated = false)
+            wakeNow(selected, userInitiated = false, manual = false)
         }
     }
 }

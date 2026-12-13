@@ -127,6 +127,47 @@ class RotationInteractionTest {
         rotate()
     }
 
+    @Test fun reviewTwoEntrancesOnceAndTrustOnlyOne() {
+        val args = InstrumentationRegistry.getArguments()
+        val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshUsername = "normal",
+            sshPort = requireNotNull(args.getString("sshTestPort")).toInt(),
+            alternateHosts = listOf("localhost"))
+        val file = File(context.filesDir, "known_hosts")
+        val previous = file.takeIf { it.exists() }?.readBytes()
+        val auth = host.credentials
+        val client = ltd.aibit.candywake.ssh.OpenWrtSshClient(context)
+        try {
+            file.delete()
+            register(ssh)
+            assertTrue(auth.savePassword(ssh.id, "batch3-test-only"))
+            fun open(): AuthRequest.TrustAddresses {
+                ui.onNodeWithContentDescription(label(R.string.click_wake)).performClick()
+                ui.waitUntil(12000) { host.auth.current is AuthRequest.TrustAddresses }
+                return host.auth.current as AuthRequest.TrustAddresses
+            }
+            val cancelled = open()
+            assertEquals(setOf("localhost", "127.0.0.1"), cancelled.selected)
+            assertTrue(cancelled.hostKeys.values.all { it == args.getString("sshTestFingerprint") })
+            assertFalse(file.exists() && file.length() > 0)
+            ui.onNode(hasText(label(R.string.cancel)) and hasAnyAncestor(isDialog())).performClick()
+            ui.waitUntil(5000) { !host.wake().busy }
+            assertEquals(2, client.untrusted(ssh).size)
+            val request = open()
+            ui.onAllNodes(isToggleable() and hasAnyAncestor(isDialog()))[1].performClick()
+            assertEquals(setOf("127.0.0.1"), request.selected)
+            rotate()
+            assertSame(request, host.auth.current)
+            ui.onNodeWithText(label(R.string.trust_selected)).performClick()
+            ui.waitUntil(10000) { !host.wake().busy }
+            assertEquals(listOf("localhost"), client.untrusted(ssh))
+            assertTrue(auth.reviewed(ssh, context.sshRoute(listOf("localhost","127.0.0.1")).key))
+            rotate()
+        } finally {
+            auth.forgetEndpoint(ssh.id)
+            if (previous == null) file.delete() else file.writeBytes(previous)
+        }
+    }
+
     @Test fun passwordBeforeConnectAndTrustAfterFallbackKeepTheActualAddress() {
         val args = InstrumentationRegistry.getArguments()
         val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshUsername = "normal",

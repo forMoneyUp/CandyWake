@@ -959,6 +959,36 @@ fun AuthenticationGate(
                 dismissButton = {}
             )
 
+            is AuthRequest.TrustAddresses -> AlertDialog(
+                onDismissRequest = { controller.resolve(AuthResolution.Dismissed, request) },
+                title = { WolDialogCenteredText(stringResource(R.string.verify_host_fingerprint_title)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(stringResource(R.string.bulk_fingerprint_desc))
+                        request.hostKeys.forEach { (address, fingerprint) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(address in request.selected, { checked ->
+                                    request.selected = if (checked) request.selected + address else request.selected - address
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.ssh_confirm_address, address, request.port))
+                                    Text(fingerprint, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    WolDialogTwoButtons(
+                        { controller.resolve(AuthResolution.Dismissed, request) },
+                        { controller.resolve(AuthResolution.TrustHostKey, request) },
+                        stringResource(R.string.cancel),
+                        stringResource(if (request.selected.isEmpty()) R.string.skip_selected else R.string.trust_selected)
+                    )
+                }
+            )
+
             is AuthRequest.UnknownHost -> AlertDialog(
                 onDismissRequest = {
                     controller.resolve(AuthResolution.Dismissed, request)

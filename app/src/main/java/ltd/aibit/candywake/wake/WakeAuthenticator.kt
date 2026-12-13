@@ -3,7 +3,6 @@ import android.content.Context
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.util.ensureOperationActive
 import ltd.aibit.candywake.model.*
-import ltd.aibit.candywake.security.CrossProcessFileStore
 import ltd.aibit.candywake.security.SshCredentialStore
 import ltd.aibit.candywake.security.SshPrivateKeyStore
 import ltd.aibit.candywake.ssh.SshIssue
@@ -35,47 +34,48 @@ class WakeAuthenticator(
 ) {
     private val appContext = context.applicationContext
 
-    private val preferred by lazy { CrossProcessFileStore(appContext, "ssh_endpoint.properties") }
+    private val routes by lazy { SshRoutes(appContext) }
+    internal fun forgetEndpoint(id: String, keep: WakeConfig? = null) = routes.forget(id, keep)
+    internal fun reviewed(config: WakeConfig, env: String) = routes.reviewed(config, env)
+    internal fun markReviewed(config: WakeConfig, env: String) = routes.markReviewed(config, env)
 
-    internal fun forgetEndpoint(id: String) {
-        if (preferred.read().containsKey(id)) preferred.update { it.remove(id) }
-    }
-
-    internal fun rememberEndpoint(endpoint: WakeConfig) {
-        // A failed hint write must never turn a completed send into a retry.
-        try {
-            preferred.update { it[endpoint.id] = endpoint.routerHost }
-        } catch (_: java.io.IOException) {
-        }
+    internal suspend fun rememberEndpoint(config: WakeConfig, address: String) {
+        val env = appContext.sshRoute(config.hosts()).key
+        if (routes.last(config, env) != address) routes.remember(config, env, address)
     }
 
     internal suspend fun tryHosts(
         config: WakeConfig,
         remember: Boolean,
+        allowed: Set<String>? = null,
         attempt: suspend (WakeConfig) -> SshIssue?
     ): SshIssue? {
         if (config.alternateHosts.isEmpty()) return attempt(config)
         val hosts = config.hosts()
         if (hosts.size !in 1..MAX_SSH_HOSTS || !hosts.all(::validSshHost))
             return SshIssue.InvalidConfig(SshConfigError.HOST)
-        val last = try { preferred.read().getProperty(config.id) } catch (_: java.io.IOException) { null }
-        val ordered = if (last in hosts) listOf(requireNotNull(last)) + (hosts - last) else hosts
+        val env = appContext.sshRoute(hosts)
+        val last = routes.last(config, env.key)
+        val ordered = env.ordered(hosts, last)
         // One session per address, including multi-factor auth. Do not start another
         // connection after the shared budget or interrupt an in-flight command.
         val deadline = System.nanoTime() + MAX_SSH_HOSTS * OpenWrtSshClient.CONNECT_TIMEOUT_MS * 1_000_000L
         var lastIssue: SshIssue? = null
+        var untrusted: SshIssue.HostKeyUnknown? = null
         for (address in ordered) {
+            if (allowed != null && address !in allowed) continue
             ensureOperationActive()
-            if (System.nanoTime() - deadline >= 0) return SshIssue.Timeout(SshPhase.CONNECT)
+            if (System.nanoTime() - deadline >= 0) return untrusted ?: SshIssue.Timeout(SshPhase.CONNECT)
             val endpoint = config.copy(routerHost = address, alternateHosts = emptyList())
             val issue = attempt(endpoint)
-            if (remember && address != last && (issue == null || issue is SshIssue.CommandFailed)) {
-                rememberEndpoint(endpoint)
+            if (remember && issue == null && address != last) routes.remember(config, env.key, address)
+            when {
+                remember && issue is SshIssue.HostKeyUnknown -> if (untrusted == null) untrusted = issue
+                issue.canTryNextHost() -> lastIssue = issue
+                else -> return issue
             }
-            if (!issue.canTryNextHost()) return issue
-            lastIssue = issue
         }
-        return lastIssue
+        return untrusted ?: lastIssue ?: SshIssue.InvalidConfig(SshConfigError.HOST)
     }
 
     private val credentialStore by lazy { SshCredentialStore(appContext) }
@@ -379,6 +379,16 @@ sealed interface AuthRequest {
         override val continuation: AuthContinuation
     ) : AuthRequest {
         override val fingerprint: String? = null
+    }
+
+    class TrustAddresses(
+        val hostKeys: Map<String, String>,
+        val port: Int,
+        override val continuation: AuthContinuation
+    ) : AuthRequest {
+        override val owner = AuthOwner.HOME
+        override val fingerprint: String? = null
+        var selected by mutableStateOf(hostKeys.keys.toSet())
     }
 
     data class UnknownHost(

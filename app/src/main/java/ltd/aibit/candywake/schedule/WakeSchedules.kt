@@ -591,8 +591,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                         break
                     }
                     val current = executor.execute(target, route.network, beforeDispatch)
-                    val handlesFallback = target.wolMode == WakeConfig.WOL_MODE_SSH &&
-                        (target.alternateHosts.isNotEmpty() || target.sshAuthMethod.countOneBits() > 1)
+                    val handlesFallback = target.wolMode == WakeConfig.WOL_MODE_SSH && target.alternateHosts.isNotEmpty()
                     if (!handlesFallback && attempt < MAX_EXECUTION_ATTEMPTS && retryable(current, run.dispatchStarted)) {
                         ScheduleTrace.event("execute_retry") {
                             "id=${ScheduleTrace.ticket(ticket.id)} attempt=$attempt " +
@@ -615,7 +614,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                         is SshIssue.CommandResultUnknown -> RunStatus.UNKNOWN to issue.reason.name
                         is SshIssue.ReadLimitExceeded -> (if (run.dispatchStarted) RunStatus.UNKNOWN else RunStatus.FAILED) to app.sshIssueMessage(issue)
                         is SshIssue.CommandFailed -> RunStatus.FAILED to app.sshIssueMessage(issue.copy(output = "", errorOutput = ""))
-                        else -> RunStatus.FAILED to app.sshIssueMessage(issue)
+                        else -> RunStatus.FAILED to app.sshIssueMessage(final)
                     }
                 }
             }

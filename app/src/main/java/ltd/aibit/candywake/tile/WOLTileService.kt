@@ -145,7 +145,7 @@ class WOLTileService : TileService() {
                         is SshIssue.HostKeyUnknown, is SshIssue.HostKeyChanged -> hostKeyCount++
                         else -> {
                             networkFailedCount++
-                            failureMessages.add(sshIssueMessage(issue))
+                            failureMessages.add(sshIssueMessage(result))
                         }
                     }
                     is WakeExecutor.Result.Failed -> {

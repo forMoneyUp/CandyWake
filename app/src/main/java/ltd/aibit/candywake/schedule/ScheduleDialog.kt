@@ -1,6 +1,9 @@
 package ltd.aibit.candywake.schedule
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ltd.aibit.candywake.ssh.OpenWrtSshClient
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import ltd.aibit.candywake.InteractionTask
@@ -300,6 +303,16 @@ private fun ScheduleEditor(device: WakeConfig, stored: DeviceSchedule?, api: Wak
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(device.name.ifBlank { stringResource(R.string.device_unnamed) }, style = MaterialTheme.typography.titleMedium)
                 Text(device.macAddress, style = MaterialTheme.typography.bodySmall)
+                if (device.wolMode == WakeConfig.WOL_MODE_SSH) {
+                    val missing by produceState(false, device) {
+                        value = withContext(Dispatchers.IO) {
+                            try { OpenWrtSshClient(context).untrusted(device).isNotEmpty() }
+                            catch (_: java.io.IOException) { true }
+                        }
+                    }
+                    if (missing) Text(stringResource(R.string.verify_before_schedule),
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     val planLabel = stringResource(R.string.schedule_plan_enabled)
                     Text(planLabel, Modifier.weight(1f))
