@@ -61,7 +61,23 @@ class SshCredentialStore(
         keyGenerator.init(keySpec)
         keyGenerator.generateKey()
     }
-    fun savePassword(deviceId: String, password: String): Boolean {
+    fun savePassword(deviceId: String, password: String) = save(deviceId, password, false)
+
+    internal fun saveManualKey(deviceId: String, text: String): Boolean {
+        val pem = try { normalizeManualKey(text) } catch (error: Exception) {
+            rethrowCancellation(error)
+            return false
+        }
+        return save(deviceId, pem, true)
+    }
+
+    internal fun clearManualKey(deviceId: String) {
+        files.update { it.remove("manual.$deviceId"); it.remove("manual_iv.$deviceId") }
+    }
+
+    internal fun hasManualKey(deviceId: String) = files.read().containsKey("manual.$deviceId")
+
+    private fun save(deviceId: String, password: String, manual: Boolean): Boolean {
         if (deviceId.isBlank()) return false
 
         return try {
@@ -73,14 +89,14 @@ class SshCredentialStore(
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
 
-            val encrypted = cipher.doFinal(
-                password.toByteArray(StandardCharsets.UTF_8)
-            )
+            if (manual) cipher.updateAAD("manual.$deviceId".encodeToByteArray())
+            val plain = password.toByteArray(StandardCharsets.UTF_8)
+            val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
 
             files.update { values ->
-                values[DEVICE_PASSWORD_PREFIX + deviceId] =
+                values[if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId] =
                     Base64.encodeToString(encrypted, Base64.NO_WRAP)
-                values[DEVICE_IV_PREFIX + deviceId] =
+                values[if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId] =
                     Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
             }
 
@@ -91,14 +107,20 @@ class SshCredentialStore(
         }
     }
 
-    fun getPassword(deviceId: String, onIssue: (SshIssue) -> Unit = {}): String? {
+    fun getPassword(deviceId: String, onIssue: (SshIssue) -> Unit = {}): String? =
+        readSecret(deviceId, false, onIssue)?.let { try { it.decodeToString() } finally { it.fill(0) } }
+
+    internal fun manualKey(deviceId: String, onIssue: (SshIssue) -> Unit): ByteArray? =
+        readSecret(deviceId, true, onIssue)
+
+    private fun readSecret(deviceId: String, manual: Boolean, onIssue: (SshIssue) -> Unit): ByteArray? {
         ensureThreadActive()
         if (deviceId.isBlank()) return null
         var phase = SshPhase.CREDENTIAL_READ
         return try {
             val values = files.read()
-            val encryptedString = values.getProperty(DEVICE_PASSWORD_PREFIX + deviceId)
-            val ivString = values.getProperty(DEVICE_IV_PREFIX + deviceId)
+            val encryptedString = values.getProperty(if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId)
+            val ivString = values.getProperty(if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId)
             if (encryptedString.isNullOrBlank() && ivString.isNullOrBlank()) return null
             if (encryptedString.isNullOrBlank() || ivString.isNullOrBlank()) {
                 onIssue(SshIssue.CredentialFailure(phase, "IncompleteCredential", SshFailureReason.INVALID_DATA))
@@ -110,8 +132,12 @@ class SshCredentialStore(
             val iv = Base64.decode(ivString, Base64.NO_WRAP)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-            val decrypted = String(cipher.doFinal(encrypted), StandardCharsets.UTF_8)
-            ensureThreadActive()
+            if (manual) cipher.updateAAD("manual.$deviceId".encodeToByteArray())
+            val decrypted = cipher.doFinal(encrypted)
+            try { ensureThreadActive() } catch (error: Exception) {
+                decrypted.fill(0)
+                throw error
+            }
             decrypted
         } catch (error: Exception) {
             rethrowCancellation(error)

@@ -1,5 +1,7 @@
 package ltd.aibit.candywake.wake
 import android.content.Context
+import ltd.aibit.candywake.ssh.*
+import ltd.aibit.candywake.util.ensureOperationActive
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.security.SshCredentialStore
 import ltd.aibit.candywake.security.SshPrivateKeyStore
@@ -123,6 +125,62 @@ class WakeAuthenticator(
                 Result.Problem(SshIssue.MissingCredential(SshAuthMethod.PASSWORD))
             }
         }
+    }
+
+    internal fun saveManualKey(id: String, text: String) = credentialStore.saveManualKey(id, text)
+    internal fun manualKey(id: String, onIssue: (SshIssue) -> Unit) = credentialStore.manualKey(id, onIssue)
+    internal fun hasManualKey(id: String) = credentialStore.hasManualKey(id)
+    internal fun clearManualKey(id: String) = credentialStore.clearManualKey(id)
+
+    // Null overrides use stored values. Each source is opened only when reached.
+    internal suspend fun tryCredentials(
+        config: WakeConfig,
+        password: String? = null,
+        fileUri: String? = null,
+        attempt: suspend (String?, ByteArray?) -> SshIssue?
+    ): SshIssue? {
+        var rejected: SshIssue? = null
+        for (method in methods) {
+            if (config.sshAuthMethod and method == 0) continue
+            ensureOperationActive()
+            var error: SshIssue? = null
+            var secret: String? = null
+            val bytes = try {
+                when (method) {
+                    WakeConfig.SSH_AUTH_PASSWORD -> {
+                        secret = password ?: getPassword(config.id) { error = it }
+                        null
+                    }
+                    WakeConfig.SSH_AUTH_MANUAL -> manualKey(config.id) { error = it }
+                    else -> {
+                        val uri = fileUri ?: getPrivateKeyUri(config.id)
+                        if (uri.isNullOrBlank()) null else appContext.readSshPrivateKey(uri)
+                            ?: return SshIssue.PrivateKeyFailure("Unavailable", SshPhase.PRIVATE_KEY_READ,
+                                SshFailureReason.UNAVAILABLE)
+                    }
+                }
+            } catch (e: Exception) {
+                return classifySshFailure(e, SshPhase.PRIVATE_KEY_READ, SshAuthMethod.PRIVATE_KEY)
+            }
+            error?.let { return it }
+            if (secret.isNullOrBlank() && bytes == null) continue
+            val issue = try {
+                ensureOperationActive()
+                attempt(secret, bytes)
+            } finally {
+                bytes?.fill(0)
+            }
+            if (issue !is SshIssue.AuthenticationFailed || !issue.canContinue) return issue
+            rejected = issue
+        }
+        return rejected ?: SshIssue.MissingCredential(
+            if (config.sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD != 0) SshAuthMethod.PASSWORD
+            else SshAuthMethod.PRIVATE_KEY
+        )
+    }
+
+    private companion object {
+        val methods = intArrayOf(WakeConfig.SSH_AUTH_PASSWORD, WakeConfig.SSH_AUTH_MANUAL, WakeConfig.SSH_AUTH_KEY)
     }
 
     fun hasPassword(deviceId: String): Boolean {

@@ -46,7 +46,7 @@ class WakeConfigRepository(
         return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
             if (!dataStore.deleteDevice(deviceId)) return@withContext false
             try {
-                credentials.clearPassword(deviceId)
+                try { credentials.clearPassword(deviceId) } finally { credentials.clearManualKey(deviceId) }
             } finally {
                 credentials.clearPrivateKey(deviceId)
             }

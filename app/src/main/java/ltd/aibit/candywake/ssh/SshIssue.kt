@@ -3,7 +3,11 @@ package ltd.aibit.candywake.ssh
 /** SSH 问题只描述事实，不持有凭据、Android 对象或恢复操作。 */
 sealed interface SshIssue {
     data class MissingCredential(val method: SshAuthMethod) : SshIssue
-    data class AuthenticationFailed(val method: SshAuthMethod) : SshIssue
+    data class AuthenticationFailed(val method: SshAuthMethod) : SshIssue {
+        internal var canContinue = false
+            private set
+        internal fun allowFallback() = apply { canContinue = true }
+    }
     sealed interface HostKey : SshIssue {
         val fingerprint: String?
     }
