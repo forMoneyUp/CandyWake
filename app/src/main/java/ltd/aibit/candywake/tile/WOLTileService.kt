@@ -26,16 +26,16 @@ import ltd.aibit.candywake.shortcut.Wol4Shortcuts
 import kotlin.time.Duration.Companion.milliseconds
 class WOLTileService : TileService() {
 
-    // Active tiles get one update per listening window. The actual click can
-    // outlive that binding, so never attach the batch or its guard to a Service.
+    // A click can outlive the binding. Only hold the Tile during its listening window.
     override fun onStartListening() {
         super.onStartListening()
-        qsTile?.let {
-            it.state = if (TileWake.running && TileWake.label == null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            it.label = TileWake.label ?: getString(if (TileWake.running) R.string.waking else R.string.app_name)
-            if (Build.VERSION.SDK_INT >= 29) it.subtitle = null
-            it.updateTile()
-        }
+        TileWake.listening = qsTile
+        TileWake.render(applicationContext)
+    }
+
+    override fun onStopListening() {
+        TileWake.listening = null
+        super.onStopListening()
     }
 
     override fun onClick() {
@@ -56,10 +56,21 @@ private object TileWake {
     // Main-thread state only. No Service, Activity, credential or scope is cached.
     var running = false
         private set
-    var label: String? = null
-        private set
+    private var label: String? = null
+    var listening: Tile? = null
+
+    fun render(app: Context) {
+        val tile = listening ?: return
+        tile.state = if (running && label == null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = label ?: app.getString(if (running) R.string.waking else R.string.app_name)
+        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = null
+        tile.updateTile()
+    }
 
     private fun refresh(app: Context) {
+        // SystemUI can keep the initial window open for the entire click.
+        // Requesting another one in that state does not trigger a new callback.
+        if (listening != null) return render(app)
         try {
             TileService.requestListeningState(app, ComponentName(app, WOLTileService::class.java))
         } catch (_: SecurityException) {
@@ -83,7 +94,9 @@ private object TileWake {
                 refresh(app)
                 val receiver = foregroundTileReceiver
                 if (receiver != null) receiver(result.message)
-                else Toast.makeText(app, result.message.replace('\n', ' '), Toast.LENGTH_LONG).show()
+                else if (listening == null) {
+                    Toast.makeText(app, result.message.replace('\n', ' '), Toast.LENGTH_LONG).show()
+                }
                 delay(RESULT_DISPLAY_MS.milliseconds)
             } finally {
                 label = null
