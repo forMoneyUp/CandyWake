@@ -1,5 +1,8 @@
 package ltd.aibit.candywake.tile
 import android.app.KeyguardManager
+import android.content.ComponentName
+import android.content.Context
+import ltd.aibit.candywake.schedule.ScheduleExitGate
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -11,9 +14,6 @@ import ltd.aibit.candywake.ssh.SshAuthMethod
 import ltd.aibit.candywake.datastore.WakeConfigDataStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,40 +26,13 @@ import ltd.aibit.candywake.shortcut.Wol4Shortcuts
 import kotlin.time.Duration.Companion.milliseconds
 class WOLTileService : TileService() {
 
-    companion object {
-        private val TILE_TIMEOUT = 90.seconds
-        private const val DEVICE_DELAY_MS = 300L
-        private const val RESULT_DISPLAY_MS = 2_000L
-    }
-
-    private val tileScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    // 磁贴显示状态仅在主线程访问。
-    private var isRunning = false
-    private var isListening = false
-    private var resultLabel: String? = null
-
-    private data class TileResult(val message: String, val label: String = message.substringBefore('\n'))
-
-    private val dataStore by lazy { WakeConfigDataStore(applicationContext) }
-
+    // Active tiles get one update per listening window. The actual click can
+    // outlive that binding, so never attach the batch or its guard to a Service.
     override fun onStartListening() {
         super.onStartListening()
-        isListening = true
-        renderTile()
-    }
-
-    override fun onStopListening() {
-        isListening = false
-        super.onStopListening()
-    }
-
-    private fun renderTile() {
-        if (!isListening) return
         qsTile?.let {
-            it.state = if (isRunning && resultLabel == null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-            it.label = resultLabel ?: getString(if (isRunning) R.string.waking else R.string.app_name)
-            // 清除之前测试留下的副标题。
+            it.state = if (TileWake.running && TileWake.label == null) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+            it.label = TileWake.label ?: getString(if (TileWake.running) R.string.waking else R.string.app_name)
             if (Build.VERSION.SDK_INT >= 29) it.subtitle = null
             it.updateTile()
         }
@@ -67,38 +40,61 @@ class WOLTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        if (isRunning) return
+        if (TileWake.running) return
+        val lock = getSystemService(KeyguardManager::class.java) ?: return
+        if (lock.isKeyguardLocked || lock.isDeviceLocked) return
+        TileWake.start(applicationContext)
+    }
+}
 
-        val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-        val locked = keyguardManager?.isKeyguardLocked == true || keyguardManager?.isDeviceLocked == true
+private object TileWake {
+    private val TILE_TIMEOUT = 90.seconds
+    private const val DEVICE_DELAY_MS = 300L
+    private const val RESULT_DISPLAY_MS = 2_000L
+    private data class TileResult(val message: String, val label: String = message.substringBefore('\n'))
 
-        if (locked) {
-            return
+    // Main-thread state only. No Service, Activity, credential or scope is cached.
+    var running = false
+        private set
+    var label: String? = null
+        private set
+
+    private fun refresh(app: Context) {
+        try {
+            TileService.requestListeningState(app, ComponentName(app, WOLTileService::class.java))
+        } catch (_: SecurityException) {
+            // SystemUI may revoke access while the click is in flight.
+        } catch (_: IllegalArgumentException) {
+            // The tile may have been removed.
         }
-
-        isRunning = true
-        Wol4Shortcuts.markWakeStarted()
-        renderTile()
-
-        ltd.aibit.candywake.schedule.ScheduleExitGate.begin()
-        tileScope.launch {
-            try {
-                val result = withTimeoutOrNull(TILE_TIMEOUT) {
-                    executeWake()
-                } ?: TileResult(getString(R.string.tile_wake_timeout))
-
-                showResult(result)
-            } finally {
-                withContext(NonCancellable + Dispatchers.Main) {
-                    resultLabel = null
-                    isRunning = false
-                    renderTile()
-                }
-            }
-        }.invokeOnCompletion { ltd.aibit.candywake.schedule.ScheduleExitGate.end() }
     }
 
-    private suspend fun executeWake(): TileResult {
+    fun start(app: Context) {
+        running = true
+        Wol4Shortcuts.markWakeStarted()
+        ScheduleExitGate.begin()
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                refresh(app)
+                val result = withTimeoutOrNull(TILE_TIMEOUT) {
+                    withContext(Dispatchers.IO) { app.executeWake() }
+                } ?: TileResult(app.getString(R.string.tile_wake_timeout))
+                label = result.label
+                refresh(app)
+                val receiver = foregroundTileReceiver
+                if (receiver != null) receiver(result.message)
+                else Toast.makeText(app, result.message.replace('\n', ' '), Toast.LENGTH_LONG).show()
+                delay(RESULT_DISPLAY_MS.milliseconds)
+            } finally {
+                label = null
+                running = false
+                refresh(app)
+            }
+        }.invokeOnCompletion { ScheduleExitGate.end() }
+    }
+
+    private suspend fun Context.executeWake(): TileResult {
+        val dataStore = WakeConfigDataStore(this)
         dataStore.migrateLegacyIfNeeded()
         val snapshot = dataStore.selectedConfigs()
         if (snapshot.isEmpty()) {
@@ -203,32 +199,5 @@ class WOLTileService : TileService() {
         } else {
             TileResult(message)
         }
-    }
-
-    private suspend fun showResult(result: TileResult) {
-        withContext(Dispatchers.Main) {
-            resultLabel = result.label
-            renderTile()
-
-            val receiver = foregroundTileReceiver
-            if (receiver != null) {
-                receiver(result.message)
-            } else if (!isListening) {
-                Toast.makeText(
-                    applicationContext,
-                    result.message.replace('\n', ' '),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-
-            // 仅在磁贴可更新时展示结果，复用现有任务，不阻塞线程。
-            if (isListening) delay(RESULT_DISPLAY_MS.milliseconds)
-        }
-    }
-
-    override fun onDestroy() {
-        isListening = false
-        tileScope.cancel()
-        super.onDestroy()
     }
 }

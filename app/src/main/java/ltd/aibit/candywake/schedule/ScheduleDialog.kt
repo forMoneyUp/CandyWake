@@ -171,8 +171,7 @@ private fun ScheduleEditor(device: WakeConfig, stored: DeviceSchedule?, api: Wak
     var enabled by rememberSaveable { mutableStateOf(initial?.enabled ?: false) }
     var hour by rememberSaveable { mutableIntStateOf(initial?.hour ?: fallback.get(Calendar.HOUR_OF_DAY)) }
     var minute by rememberSaveable { mutableIntStateOf(initial?.minute ?: fallback.get(Calendar.MINUTE)) }
-    var dates by rememberSaveable { mutableStateOf(initial?.takeIf { it.repeat.usesDates }?.dates?.sorted()
-        ?: listOf(localDate(System.currentTimeMillis()))) }
+    var dates by rememberSaveable { mutableStateOf(initial.editorDates(System.currentTimeMillis())) }
     var rule by rememberSaveable { mutableStateOf(initial?.repeat ?: RepeatRule.ONCE) }
     var days by rememberSaveable { mutableStateOf(initial?.weekdays.orEmpty().sorted()) }
     var picker by rememberSaveable { mutableStateOf<SchedulePicker?>(null) }

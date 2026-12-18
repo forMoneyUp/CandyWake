@@ -64,6 +64,16 @@ data class WakePlan(
     }
 }
 
+// Only the editor calls this initializer. A finished plan stays disabled and
+// the real schedule, including its last result, is untouched until Save.
+internal fun WakePlan?.editorDates(now: Long, zone: TimeZone = TimeZone.getDefault()): List<Int> {
+    if (this == null || !repeat.usesDates) return listOf(localDate(now, zone))
+    if (repeat == RepeatRule.DATES) return dates.sorted()
+    if (dates.isNotEmpty() && copy(enabled = true).nextAfter(now, zone) != null) return dates.toList()
+    val nearest = WakePlan(hour, minute, RepeatRule.DAILY).nextAfter(now, zone)
+    return listOf(localDate(nearest ?: now, zone))
+}
+
 private val utc = TimeZone.getTimeZone("UTC")
 private fun Calendar.dateNumber() = get(Calendar.YEAR) * 10000 + (get(Calendar.MONTH) + 1) * 100 + get(Calendar.DAY_OF_MONTH)
 internal fun localDate(instant: Long, zone: TimeZone = TimeZone.getDefault()) =
