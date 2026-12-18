@@ -33,6 +33,21 @@ class DeviceSelectionTest {
         }
     }
 
+    @Test fun firstActivitySnapshotIsAlreadyMigratedAndKeepsSettings() = runBlocking {
+        withStore { db ->
+            db.setAppearance(Appearance.DARK)
+            db.store.edit { it[stringPreferencesKey("mac_address")] = "00:11:22:33:44:55" }
+            val snapshot = db.activityPreferences.first()
+            val home = db.homeOf(snapshot)
+            assertEquals(Appearance.DARK, db.settingsOf(snapshot).appearance)
+            assertEquals(home.config, home.devices.single().config)
+            assertEquals("00:11:22:33:44:55", home.config.macAddress)
+            db.migrateLegacyIfNeeded()
+            assertEquals(home, db.homeOf(db.activityPreferences.first()))
+            assertEquals(home, db.home.first())
+        }
+    }
+
     @Test fun oldFileKeyAndNewAddressesSurviveReopen() = runBlocking {
         val old = WakeConfig(id = "legacy", routerHost = "[::1]", sshAuthMethod = 2)
         withStore { assertEquals(old.id, it.addDevice(old)) }

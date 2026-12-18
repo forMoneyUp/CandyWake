@@ -115,18 +115,18 @@ class WakeConfigDataStore internal constructor(
         val hideHostNotice: Boolean = false
     )
 
-    private fun Preferences.settings() = Settings(
-        appearance = Appearance.entries.firstOrNull { it.name == this[Keys.APPEARANCE] } ?: Appearance.SYSTEM,
-        vibrationEnabled = vibration,
-        wakeOptimizationEnabled = optimization,
-        diagnosticsEnabled = this[Keys.DIAGNOSTICS_ENABLED] ?: true,
-        previewEnabled = this[Keys.PREVIEW_ENABLED] ?: true,
-        autoExitEnabled = autoExit,
-        exitOnLeave = this[Keys.EXIT_ON_LEAVE] ?: false,
-        hideHostNotice = this[Keys.HIDE_HOST_NOTICE] ?: false
+    internal fun settingsOf(p: Preferences) = Settings(
+        appearance = Appearance.entries.firstOrNull { it.name == p[Keys.APPEARANCE] } ?: Appearance.SYSTEM,
+        vibrationEnabled = p.vibration,
+        wakeOptimizationEnabled = p.optimization,
+        diagnosticsEnabled = p[Keys.DIAGNOSTICS_ENABLED] ?: true,
+        previewEnabled = p[Keys.PREVIEW_ENABLED] ?: true,
+        autoExitEnabled = p.autoExit,
+        exitOnLeave = p[Keys.EXIT_ON_LEAVE] ?: false,
+        hideHostNotice = p[Keys.HIDE_HOST_NOTICE] ?: false
     )
 
-    internal val settings get() = store.data.map { it.settings() }.distinctUntilChanged()
+    internal val settings get() = store.data.map(::settingsOf).distinctUntilChanged()
     val appearance get() = settings.map { it.appearance }.distinctUntilChanged()
     val autoExitEnabled get() = store.data.map { it.autoExit }.distinctUntilChanged()
     val vibrationEnabled get() = store.data.map { it.vibration }.distinctUntilChanged()
@@ -217,10 +217,12 @@ class WakeConfigDataStore internal constructor(
     }
 
     // Derive all parts from the same edit. Reuse the current device already decoded in records.
-    internal val home get() = store.data.map { p ->
+    internal fun homeOf(p: Preferences): Home {
         val devices = p.records()
-        Home(p.currentConfig(devices), devices, p[Keys.LAST_SELECTED_IDS].orEmpty(), p[Keys.AUTO_RUN_ENABLED] ?: false)
-    }.distinctUntilChanged()
+        return Home(p.currentConfig(devices), devices, p[Keys.LAST_SELECTED_IDS].orEmpty(), p[Keys.AUTO_RUN_ENABLED] ?: false)
+    }
+
+    internal val home get() = store.data.map(::homeOf).distinctUntilChanged()
 
     // Tile keeps selection order and counts missing records, without decoding unselected devices.
     internal suspend fun selectedConfigs(): List<WakeConfig?> {
@@ -245,9 +247,15 @@ class WakeConfigDataStore internal constructor(
      * 3. 原来的单设备字段不删除，保持兼容。
      */
     suspend fun migrateLegacyIfNeeded() {
-        // The completion flag is monotonic. Recheck under edit when migration is pending.
-        if (store.data.first()[Keys.LEGACY_MIGRATION_COMPLETED] == true) return
-        store.edit { preferences ->
+        migrated(store.data.first())
+    }
+
+    internal val activityPreferences get() = store.data.map { migrated(it) }
+
+    // Reuse the first snapshot unless the upgrade actually needs a transaction.
+    private suspend fun migrated(snapshot: Preferences): Preferences {
+        if (snapshot[Keys.LEGACY_MIGRATION_COMPLETED] == true) return snapshot
+        return store.edit { preferences ->
 
             // 已完成旧版迁移，不再重复执行。
             if (preferences[Keys.LEGACY_MIGRATION_COMPLETED] == true) {

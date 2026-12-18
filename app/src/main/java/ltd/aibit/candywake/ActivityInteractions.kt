@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import ltd.aibit.candywake.data.WakeConfigRepository
 import ltd.aibit.candywake.datastore.WakeConfigDataStore
 import ltd.aibit.candywake.model.WakeConfig
@@ -54,19 +56,20 @@ internal class ActivityInteractions(application: Application) : AndroidViewModel
     var handledAdd by mutableIntStateOf(0)
     var handledWake by mutableIntStateOf(0)
 
-    private val migration = viewModelScope.async(start = CoroutineStart.LAZY) { dataStore.migrateLegacyIfNeeded() }
-    val home = dataStore.home
-        .onStart { migration.await() }
+    // One DataStore subscription for the Activity. Decode devices only while the UI observes them.
+    private val snapshots = dataStore.activityPreferences
+        .onEach { settings = dataStore.settingsOf(it) }
+        .shareIn(viewModelScope, SharingStarted.Lazily, replay = 1)
+    val home = snapshots.map(dataStore::homeOf)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     private var initialized = false
     fun initialize() {
         if (initialized) return
         initialized = true
-        viewModelScope.launch { dataStore.settings.collect { settings = it } }
         viewModelScope.launch {
-            migration.await()
+            snapshots.first()
             try {
-                if (schedules.startupRecoveryNeeded()) {
+                if (withContext(Dispatchers.IO) { schedules.startupRecoveryNeeded() }) {
                     ScheduleControlClient.recover(context)
                 }
             } catch (_: java.io.IOException) {
@@ -76,15 +79,20 @@ internal class ActivityInteractions(application: Application) : AndroidViewModel
     }
 
     private var shortcutSnapshot: Pair<List<WakeConfigDataStore.DeviceRecord>, Set<String>>? = null
+    private val shortcutPublish = Mutex()
+    private val shortcutTask = InteractionTask(viewModelScope)
+
     fun updateShortcuts(devices: List<WakeConfigDataStore.DeviceRecord>, selected: Set<String>) {
         val snapshot = devices to selected
-        if (snapshot != shortcutSnapshot) {
-            shortcutSnapshot =
-                if (Wol4Shortcuts.update(context, devices, selected)) {
-                    snapshot
-                } else {
-                    null
+        if (!shortcutTask.running && snapshot == shortcutSnapshot) return
+        shortcutTask.launch {
+            // Queue updates on Main in arrival order, but keep launcher IPC and preference reads off Main.
+            shortcutPublish.withLock {
+                if (snapshot != shortcutSnapshot) {
+                    val published = withContext(Dispatchers.IO) { Wol4Shortcuts.update(context, devices, selected) }
+                    shortcutSnapshot = if (published) snapshot else null
                 }
+            }
         }
     }
 
