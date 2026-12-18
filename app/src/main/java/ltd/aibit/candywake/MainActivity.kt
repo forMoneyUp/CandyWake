@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ltd.aibit.candywake.datastore.WakeConfigDataStore
 import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.validSshHost
 import ltd.aibit.candywake.EditorInteraction.DraftUse
 import ltd.aibit.candywake.datastore.Appearance
 import ltd.aibit.candywake.ui.theme.LocalAppearance
@@ -1271,6 +1272,10 @@ private fun EditorInteraction.SettingsScreen(
          */
         if (wolMode == WakeConfig.WOL_MODE_SSH) {
 
+            if (addresses.any { !validSshHost(it) }) {
+                onMessage(resources.getString(R.string.security_host_invalid))
+                return
+            }
             val missingItems = mutableListOf<String>()
 
             if (addresses.isEmpty()) {
@@ -1868,26 +1873,8 @@ private fun EditorInteraction.SettingsScreen(
                                 onValueChange = { sshUsername = it },
                                 title = stringResource(R.string.ssh_login_user),
                                 help = stringResource(R.string.ssh_login_help),
-                                placeholder = stringResource(R.string.example, "root"),
-                                showDivider = false
+                                placeholder = stringResource(R.string.example, "root")
                             )
-                        }
-                        Spacer(modifier = Modifier.height(9.dp))
-                    }
-
-                        Spacer(modifier = Modifier.height(30.dp))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.background,
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                        ) {
                                 val inputFocus = Modifier.restoreEditingFocus(sshPassword.length)
                                 CompositionLocalProvider(androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides null) {
                                 WakeField(
@@ -1983,8 +1970,9 @@ private fun EditorInteraction.SettingsScreen(
                                 }
                             WakeDivider()
                             PrivateKeyFields()
-                            Spacer(modifier = Modifier.height(9.dp))
                         }
+                        Spacer(modifier = Modifier.height(9.dp))
+                    }
                         Spacer(modifier = Modifier.height(30.dp))
                         Column(
                             modifier = Modifier
@@ -3101,7 +3089,7 @@ private fun EditorInteraction.RealtimePreviewSection(config: WakeConfig) {
                 !SecurityUtils.isValidMac(mac) ->
                     resources.getString(R.string.preview_config_mac_invalid)
 
-                !SecurityUtils.isValidHost(previewConfig.routerHost) ->
+                !validSshHost(previewConfig.routerHost) || !previewConfig.alternateHosts.all(::validSshHost) ->
                     resources.getString(R.string.preview_ssh_address_invalid)
 
                 previewConfig.sshUsername.isBlank() ->
@@ -3121,6 +3109,8 @@ private fun EditorInteraction.RealtimePreviewSection(config: WakeConfig) {
                     }
                     append(resources.getString(R.string.preview_ssh_prefix))
                     append(previewConfig.routerHost.trim())
+                    if (previewConfig.alternateHosts.isNotEmpty())
+                        append(resources.getString(R.string.preview_ssh_more, previewConfig.alternateHosts.size))
                     append("\n")
                     append(buildWakeCommand(previewConfig) ?: resources.getString(R.string.unknown_wake_platform))
                 }

@@ -181,6 +181,19 @@ class WakeAuthenticator(
     internal fun hasManualKey(id: String) = credentialStore.hasManualKey(id)
     internal fun clearManualKey(id: String) = credentialStore.clearManualKey(id)
 
+    // Owned only by one serial wake. Never retained while a dialog is open.
+    internal class RoundSecrets : java.io.Closeable {
+        var method = 0
+        var password: String? = null
+        var key: ByteArray? = null
+
+        override fun close() {
+            password = null
+            key?.fill(0)
+            key = null
+        }
+    }
+
     // Null overrides use stored values. Each source is opened only when reached.
     internal suspend fun tryCredentials(
         config: WakeConfig,
@@ -188,15 +201,20 @@ class WakeAuthenticator(
         fileUri: String? = null,
         manual: String? = null,
         client: OpenWrtSshClient,
+        round: RoundSecrets? = null,
         attempt: suspend (String?, ByteArray?) -> SshIssue?
     ): SshIssue? {
         for (method in methods) {
             if (config.sshAuthMethod and method == 0) continue
+            if (round != null && round.method != 0 && round.method != method) continue
             ensureOperationActive()
             var error: SshIssue? = null
             var secret: String? = null
             val bytes = try {
-                when (method) {
+                if (round?.method == method) {
+                    secret = round.password
+                    round.key
+                } else when (method) {
                     WakeConfig.SSH_AUTH_PASSWORD -> {
                         secret = password ?: getPassword(config.id) { error = it }
                         null
@@ -218,7 +236,7 @@ class WakeAuthenticator(
                 val parent = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
                 val offered = mutableListOf<ByteArray>()
                 methods.dropWhile { it != method }.drop(1).filter { config.sshAuthMethod and it != 0 }.map { next ->
-                    SessionKey(offered) {
+                    SessionKey(offered, next) {
                         if (next == WakeConfig.SSH_AUTH_MANUAL) {
                             manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
                         } else {
@@ -233,17 +251,24 @@ class WakeAuthenticator(
             } else emptyList()
             val issue = try {
                 ensureOperationActive()
+                client.primaryKeySource = method.takeIf { bytes != null }
                 client.extraKeys = deferred
                 val failure = attempt(secret, bytes)
+                if (round != null && (failure.canTryNextHost() || failure is SshIssue.HostKeyUnknown)) {
+                    round.method = method
+                    round.password = secret
+                    round.key = bytes
+                }
                 if (failure is SshIssue.AuthenticationFailed && deferred.isNotEmpty()) {
                     error ?: deferred.firstNotNullOfOrNull { it.issue }
                         ?: if (deferred.any { it.used }) SshIssue.AuthenticationFailed(SshAuthMethod.PRIVATE_KEY)
                         else failure
                 } else failure
             } finally {
-                bytes?.fill(0)
+                if (round?.key !== bytes) bytes?.fill(0)
                 deferred.forEach { it.clear() }
                 client.extraKeys = emptyList()
+                client.primaryKeySource = null
             }
             return issue
         }

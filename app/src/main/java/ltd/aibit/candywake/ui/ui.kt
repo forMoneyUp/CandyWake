@@ -675,14 +675,16 @@ fun WakeField(
     trailingOutsideBackground: Boolean = false,
     showDivider: Boolean = true,
     inputFocus: Modifier = Modifier.restoreEditingFocus(value.length),
+    showLabel: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     helpAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
 
-        WakeFieldLabel(title = title, help = help, helpAction = helpAction)
-
-        Spacer(modifier = Modifier.height(2.dp))
+        if (showLabel) {
+            WakeFieldLabel(title = title, help = help, helpAction = helpAction)
+            Spacer(modifier = Modifier.height(2.dp))
+        }
 
         // The draft owner supplies the text. Only selection offsets go into saved state.
         var selection by rememberSaveable(stateSaver = Saver(

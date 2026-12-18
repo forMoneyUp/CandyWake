@@ -118,6 +118,7 @@ class OpenWrtSshClient(
     // Only shorten the TCP wait when alternatives exist. The SSH handshake,
     // authentication and command keep their own original budgets.
     internal var hasAlternatives = false
+    internal var primaryKeySource: Int? = null
     internal var extraKeys: List<SessionKey> = emptyList()
 
     private fun redact(text: String, password: String?, key: ByteArray?) =
@@ -697,6 +698,8 @@ class OpenWrtSshClient(
                 userInfo = userInfo
             )
             phase = SshPhase.CONNECT
+            val authentication = SessionAuthentication()
+            session.setLogger(authentication)
             session.connectCancellable(CONNECT_TIMEOUT_MS)
             ensureOperationActive()
             userInfo.hostKeyIssue()?.let { return SshExecutionResult.Problem(it) }
@@ -732,7 +735,11 @@ class OpenWrtSshClient(
             val errorOutput = redact(stderr.text().trim(), password, privateKeyBytes)
             val exitStatus = channel.exitStatus
             if (exitStatus == 0) {
-                SshExecutionResult.Success(output, errorOutput)
+                val primary = primaryKeySource ?: config.sshAuthMethod.takeIf {
+                    privateKeyBytes != null && (it == WakeConfig.SSH_AUTH_MANUAL || it == WakeConfig.SSH_AUTH_KEY)
+                }
+                SshExecutionResult.Success(output, errorOutput, config.routerHost.trim(),
+                    authentication.source(primary, extraKeys))
             } else if (exitStatus < 0) {
                 SshExecutionResult.Problem(SshIssue.CommandResultUnknown(SshPhase.COMMAND, SshFailureReason.NO_EXIT_STATUS, output = output, errorOutput = errorOutput))
             } else {

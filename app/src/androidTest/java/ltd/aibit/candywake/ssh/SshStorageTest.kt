@@ -139,6 +139,19 @@ class SshStorageTest {
         } finally { jobs.shutdownNow() }
     }
 
+    @Test fun defaultPortTrustDoesNotAuthorizeAnotherPort() {
+        val repository = FileHostKeyRepository(file)
+        val alias = "[gateway.test]:2222"
+        assertTrue(save(repository, "gateway.test"))
+        assertEquals(HostKeyRepository.NOT_INCLUDED, repository.check(alias, key))
+        assertTrue(repository.getHostKey(alias, null).isNullOrEmpty())
+        assertTrue(save(repository, alias, changed))
+        assertEquals(HostKeyRepository.CHANGED, repository.check(alias, key))
+        assertTrue(repository.clear(alias))
+        assertEquals(HostKeyRepository.NOT_INCLUDED, repository.check(alias, key))
+        assertEquals(HostKeyRepository.OK, repository.check("gateway.test", key))
+    }
+
     @Test fun ordinaryRepositoryCannotAddUnconfirmedKey() {
         val repository = FileHostKeyRepository(file)
         repository.add(HostKey("router", key), null)

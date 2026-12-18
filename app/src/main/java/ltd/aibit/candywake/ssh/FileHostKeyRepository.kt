@@ -58,18 +58,39 @@ internal class FileHostKeyRepository(private val file: File) : HostKeyRepository
         }
     }
 
-    override fun check(host: String, key: ByteArray): Int = locked { load().check(host, key) }
+    // JSch can fall back from [host]:port to the unqualified host. This app writes
+    // individual endpoint records, so only the exact qualified entry may authorize it.
+    private fun HostKeyRepository.entries(host: String?, type: String?): Array<HostKey>? {
+        val matches = getHostKey(host, type)
+        if (host == null || !host.startsWith('[')) return matches
+        return matches?.filter { it.host.equals(host, ignoreCase = true) }?.toTypedArray()
+    }
+
+    private fun HostKeyRepository.verifyEndpoint(host: String, key: ByteArray): Int {
+        val state = check(host, key)
+        if (!host.startsWith('[') && state != HostKeyRepository.NOT_INCLUDED) return state
+        val exact = entries(host, null)
+        if (exact.isNullOrEmpty()) return HostKeyRepository.NOT_INCLUDED
+        // A different key algorithm must not downgrade an existing trust to first use.
+        if (state == HostKeyRepository.OK) {
+            val value = android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP)
+            if (exact.any { it.key == value }) return HostKeyRepository.OK
+        }
+        return HostKeyRepository.CHANGED
+    }
+
+    override fun check(host: String, key: ByteArray): Int = locked { load().verifyEndpoint(host, key) }
     override fun getKnownHostsRepositoryID(): String = file.absolutePath
     override fun getHostKey(): Array<HostKey>? = locked { load().hostKey }
     override fun getHostKey(host: String?, type: String?): Array<HostKey>? =
-        locked { load().getHostKey(host, type) }
+        locked { load().entries(host, type) }
 
     // 普通握手不能自行修改信任。只有显式确认的 confirm 才可保存。
     override fun add(hostkey: HostKey, ui: UserInfo?) = Unit
     override fun remove(host: String, type: String?) { clear(host, type) }
     override fun remove(host: String, type: String?, key: ByteArray?) {
         locked {
-            update({ it.remove(host, type, key) }) { it.getHostKey(host, type).orEmpty().none { item ->
+            update({ it.remove(host, type, key) }) { it.entries(host, type).orEmpty().none { item ->
                 key == null || item.key == android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP)
             } }
         }
@@ -77,19 +98,19 @@ internal class FileHostKeyRepository(private val file: File) : HostKeyRepository
 
     fun confirm(candidate: HostKey, key: ByteArray, replaceChanged: Boolean): Boolean = locked {
         lastIssue = null
-        val state = load().check(candidate.host, key)
+        val state = load().verifyEndpoint(candidate.host, key)
         if (state == HostKeyRepository.OK) return@locked true
         if (state == HostKeyRepository.CHANGED && !replaceChanged) return@locked false
         update({ repository ->
             if (replaceChanged) repository.remove(candidate.host, null)
             repository.add(candidate, null)
-        }) { it.check(candidate.host, key) == HostKeyRepository.OK }
+        }) { it.verifyEndpoint(candidate.host, key) == HostKeyRepository.OK }
     }
 
     fun clear(host: String, type: String? = null): Boolean = locked {
         lastIssue = null
-        if (load().getHostKey(host, type).isNullOrEmpty()) return@locked true
-        val cleared = update({ it.remove(host, type) }) { it.getHostKey(host, type).isNullOrEmpty() }
+        if (load().entries(host, type).isNullOrEmpty()) return@locked true
+        val cleared = update({ it.remove(host, type) }) { it.entries(host, type).isNullOrEmpty() }
         lastIssue = lastIssue?.copy(operation = SshHostKeyOperation.CLEAR)
         cleared
     }

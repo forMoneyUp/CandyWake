@@ -24,6 +24,7 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ltd.aibit.candywake.model.MAX_SSH_HOSTS
+import ltd.aibit.candywake.model.MAX_SSH_INPUT
 import ltd.aibit.candywake.ui.*
 import ltd.aibit.candywake.util.rethrowCancellation
 
@@ -31,12 +32,9 @@ import ltd.aibit.candywake.util.rethrowCancellation
 internal fun EditorInteraction.SshAddressFields() {
     val fields = listOf(routerHost) + alternateHosts
     fields.forEachIndexed { i, value ->
-        WakeField(value, { input ->
-            if (input.length <= 255) {
-                if (i == 0) routerHost = input
-                else alternateHosts = alternateHosts.toMutableList().apply { set(i - 1, input) }
-            }
-        }, stringResource(R.string.ssh_host_title), stringResource(R.string.ssh_host_help),
+        WakeField(value, { updateAddress(i, it) },
+            stringResource(R.string.ssh_host_title), stringResource(R.string.ssh_host_help),
+            showLabel = i == 0,
             placeholder = stringResource(if (i == 0) R.string.ssh_host_hint else R.string.ssh_other_host_hint),
             helpAction = {
                 if (hostNoticeHidden) TextButton(onClick = { hideHostNotice(false) }) {
@@ -50,9 +48,11 @@ internal fun EditorInteraction.SshAddressFields() {
                         Icon(Icons.Default.Add, stringResource(R.string.ssh_add_host))
                     }
                 } else RemoveButton(R.string.ssh_remove_host) {
-                    alternateHosts = alternateHosts.filterIndexed { index, _ -> index != i - 1 }
+                    removeAddress(i)
                 }
             })
+        if (rejectedAddress == i) Text(stringResource(R.string.ssh_address_input_error, MAX_SSH_INPUT),
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         if (i == 0 && fields.size > 1 && !hostNoticeHidden) {
             Text(stringResource(R.string.same_host_warning), color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall)
@@ -88,14 +88,24 @@ internal fun EditorInteraction.PrivateKeyFields() {
     var remove by rememberSaveable(privateKeyDeviceId) { mutableIntStateOf(0) }
     Spacer(Modifier.height(6.dp))
     WakeFieldLabel(stringResource(R.string.ssh_incomplete_key), stringResource(R.string.ssh_key_help))
-    Row(Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(if (hasManual) R.string.manual_mask else R.string.manual_key),
-            Modifier.weight(0.65f).clickable { editManual() }.padding(10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (hasManual) RemoveButton(R.string.remove_manual) { remove = 1 }
-        Text(name ?: stringResource(if (file.isBlank()) R.string.key_import_short else R.string.has_ssh_key),
-            Modifier.weight(0.35f).clickable { chooseKey() }.padding(vertical = 10.dp),
-            color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).fillMaxHeight().clickable { editManual() }.padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart) {
+                Text(stringResource(if (hasManual) R.string.manual_mask else R.string.manual_key),
+                    color = if (hasManual) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (hasManual) RemoveButton(R.string.remove_manual) { remove = 1 }
+        }
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(0.65f, fill = false).fillMaxHeight().widthIn(min = 48.dp)
+            .clickable { chooseKey() }.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            Text(name ?: stringResource(if (file.isBlank()) R.string.key_import_short else R.string.has_ssh_key),
+                color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (file.isNotBlank()) RemoveButton(R.string.remove_ssh_key) { remove = 2 }
     }
     if (remove != 0) AlertDialog(onDismissRequest = { remove = 0 },

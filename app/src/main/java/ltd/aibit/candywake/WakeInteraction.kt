@@ -153,7 +153,17 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
             }
             is WakeExecutor.Result.Success -> {
                 recordWakeSuccess(config, origin)
-                onMessage("$deviceTitle\n${result.message}")
+                if (result.sshHost == null) onMessage("$deviceTitle\n${result.message}")
+                else {
+                    val method = when (result.authenticatedWith) {
+                        WakeConfig.SSH_AUTH_PASSWORD -> R.string.ssh_used_password
+                        WakeConfig.SSH_AUTH_MANUAL -> R.string.ssh_used_manual
+                        WakeConfig.SSH_AUTH_KEY -> R.string.ssh_used_file
+                        else -> R.string.ssh_used_other
+                    }
+                    onMessage(wakeResources.getString(R.string.ssh_wake_sent, deviceName,
+                        result.sshHost, wakeResources.getString(method)))
+                }
             }
 
             is WakeExecutor.Result.Failed -> {

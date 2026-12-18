@@ -103,6 +103,8 @@ class SshEndToEndTest {
         var sends = 0
         val first = executor.execute(multi, null) { sends++ }
         assertTrue(first.toString(), first is WakeExecutor.Result.Success)
+        assertEquals(config.routerHost, (first as WakeExecutor.Result.Success).sshHost)
+        assertEquals(WakeConfig.SSH_AUTH_PASSWORD, first.authenticatedWith)
         assertEquals(1, sends)
         val order = mutableListOf<String>()
         auth.tryHosts(multi, false) { order += it.routerHost; null }
@@ -162,6 +164,24 @@ class SshEndToEndTest {
             assertNull(imported.issue)
             null
         })
+        // An unreachable address must not require another decrypt or file read.
+        val round = WakeAuthenticator.RoundSecrets()
+        val first = config.copy(sshAuthMethod = WakeConfig.SSH_AUTH_MANUAL)
+        var borrowed: ByteArray? = null
+        try {
+            assertTrue(auth.tryCredentials(first, client = client, round = round) { _, bytes ->
+                borrowed = requireNotNull(bytes)
+                SshIssue.ConnectionFailed(SshPhase.CONNECT, "ConnectException")
+            } is SshIssue.ConnectionFailed)
+            assertNull(auth.tryCredentials(first, client = client, round = round) { _, bytes ->
+                assertSame(borrowed, bytes)
+                assertTrue(bytes!!.any { it != 0.toByte() })
+                null
+            })
+        } finally {
+            round.close()
+        }
+        assertTrue(borrowed!!.all { it == 0.toByte() })
         file.writeText("separate file")
         assertNull(auth.tryCredentials(config.copy(sshAuthMethod = 2), fileUri = uri, client = client) { pass, bytes ->
             assertNull(pass)

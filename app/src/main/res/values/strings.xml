@@ -196,7 +196,8 @@
     <string name="preview_ssh_username_missing">配置无效：SSH 用户名未设置</string>
     <string name="preview_ssh_username_invalid">配置无效：SSH 用户名包含非法字符</string>
     <string name="preview_ssh_port_invalid">配置无效：SSH 端口无效</string>
-    <string name="preview_ssh_prefix">SSH · </string>
+    <string name="preview_ssh_prefix">"SSH · "</string>
+    <string name="preview_ssh_more">" (+%1$d)"</string>
     <string name="unicast_wake">单播唤醒</string>
     <string name="broadcast_wake">广播唤醒</string>
     <string name="lan_scan_no_lan">当前未连接 Wi-Fi 或有线局域网，无法扫描</string>
@@ -333,6 +334,12 @@
     <string name="wol_forward_port">WOL 转发端口</string>
     <string name="wol_forward_help">默认 9；只有路由器做过端口映射或自定义转发时才需要改。</string>
     <string name="default_value">默认：%1$s</string>
+    <string name="ssh_address_input_error">输入未更改。仅支持地址字符，不能包含换行或控制字符，最多 %1$d 个字符。</string>
+    <string name="ssh_used_password">密码认证成功</string>
+    <string name="ssh_used_manual">手动私钥认证成功</string>
+    <string name="ssh_used_file">文件私钥认证成功</string>
+    <string name="ssh_used_other">SSH 连接成功</string>
+    <string name="ssh_wake_sent">%1$s\n%2$s\n%3$s\n成功发送唤醒请求</string>
     <string name="ssh_host_title">路由器 / 主机地址</string>
     <string name="ssh_confirm_address">地址 %1$s · 端口 %2$d</string>
     <string name="same_host_warning">请务必填写同一台路由器或 SSH 主机的不同地址，否则可能导致唤醒失败或其他异常。</string>

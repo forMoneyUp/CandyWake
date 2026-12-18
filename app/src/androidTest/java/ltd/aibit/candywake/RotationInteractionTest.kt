@@ -9,6 +9,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import ltd.aibit.candywake.datastore.Appearance
 import ltd.aibit.candywake.datastore.WakeConfigDataStore
@@ -90,6 +91,7 @@ class RotationInteractionTest {
     }
 
     @Test fun sshAlternatesAndManualEditorStayInMemoryAcrossRotation() {
+        runBlocking { db.hideHostNotice(false) }
         val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH)
         register(ssh)
         openControl()
@@ -97,6 +99,16 @@ class RotationInteractionTest {
         val editor = ui.runOnIdle { host.editor(ssh, ssh.id).apply { wolMode = WakeConfig.WOL_MODE_SSH } }
         ui.onNodeWithContentDescription(label(R.string.ssh_add_host)).performScrollTo().performClick()
         ui.onNodeWithText(label(R.string.ssh_other_host_hint)).assertExists()
+        ui.onAllNodesWithText(label(R.string.ssh_host_title)).assertCountEquals(1)
+        ui.runOnIdle {
+            val original = editor.routerHost
+            editor.updateAddress(0, "a".repeat(257))
+            editor.updateAddress(1, "host.example\ninvalid")
+            assertEquals(original, editor.routerHost)
+            assertEquals(listOf(""), editor.alternateHosts)
+        }
+        ui.onNodeWithText(context.getString(R.string.ssh_address_input_error, 256)).assertExists()
+        ui.runOnIdle { editor.updateAddress(1, "") }
         ui.onNodeWithText(label(R.string.same_host_warning)).assertExists()
         ui.onNode(isToggleable() and hasAnySibling(hasText(label(R.string.hide_host_notice))))
             .performScrollTo().performClick()
@@ -170,11 +182,46 @@ class RotationInteractionTest {
             assertSame(request, host.auth.current)
             ui.onNodeWithText(label(R.string.trust_selected)).performClick()
             ui.waitUntil(10000) { !host.wake().busy }
+            val message = context.getString(R.string.ssh_wake_sent, ssh.name,
+                "127.0.0.1", label(R.string.ssh_used_password))
+            ui.waitUntil(2000) { ui.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf("localhost"), client.untrusted(ssh))
             assertTrue(auth.reviewed(ssh, context.sshRoute(listOf("localhost","127.0.0.1")).key))
             rotate()
         } finally {
             auth.forgetEndpoint(ssh.id)
+            if (previous == null) file.delete() else file.writeBytes(previous)
+        }
+    }
+
+    @Test fun oneConfirmationPersistsBothAliasesForDiagnostics() {
+        val args = InstrumentationRegistry.getArguments()
+        val ssh = baseline.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshUsername = "normal",
+            sshPort = requireNotNull(args.getString("sshTestPort")).toInt(),
+            alternateHosts = listOf("localhost"))
+        val file = File(context.filesDir, "known_hosts")
+        val previous = file.takeIf { it.exists() }?.readBytes()
+        try {
+            file.delete()
+            register(ssh)
+            assertTrue(host.credentials.savePassword(ssh.id, "batch3-test-only"))
+            ui.onNodeWithContentDescription(label(R.string.click_wake)).performClick()
+            ui.waitUntil(12000) { host.auth.current is AuthRequest.TrustAddresses }
+            val request = host.auth.current as AuthRequest.TrustAddresses
+            assertEquals(setOf(ssh.routerHost, "localhost"), request.selected)
+            assertTrue(request.hostKeys.values.all { it == args.getString("sshTestFingerprint") })
+            ui.onNodeWithText(label(R.string.trust_selected)).performClick()
+            ui.waitUntil(12000) { !host.wake().busy }
+            assertNull(host.auth.current)
+            assertTrue(ltd.aibit.candywake.ssh.OpenWrtSshClient(context).untrusted(ssh).isEmpty())
+            val trusted = file.readBytes()
+            val findings = runBlocking { diagnoseDevice(context, ssh.copy(sshUsername = "scan_ok")).toList() }
+            val probes = findings.single { it.probes.isNotEmpty() }.probes
+            assertEquals(listOf(ssh.routerHost, "localhost"), probes.map { it.host })
+            assertTrue(probes.all { it.issue == null })
+            assertArrayEquals(trusted, file.readBytes())
+        } finally {
+            host.credentials.forgetEndpoint(ssh.id)
             if (previous == null) file.delete() else file.writeBytes(previous)
         }
     }

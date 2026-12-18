@@ -7,6 +7,7 @@ import android.content.Context
 import ltd.aibit.candywake.R
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.ssh.OpenWrtSshClient
+import ltd.aibit.candywake.ssh.canTryNextHost
 import ltd.aibit.candywake.ssh.SshIssue
 import ltd.aibit.candywake.ssh.SshExecutionResult
 import ltd.aibit.candywake.ssh.SshAuthMethod
@@ -44,7 +45,9 @@ class WakeExecutor(
     sealed interface Result {
 
         data class Success(
-            val message: String
+            val message: String,
+            val sshHost: String? = null,
+            val authenticatedWith: Int? = null
         ) : Result
 
         data class Failed(
@@ -232,27 +235,32 @@ class WakeExecutor(
         var outcome: Result? = null
         val failures = if (config.alternateHosts.isEmpty()) null else linkedMapOf<String, SshIssue>()
         var untrusted: Result.SshProblem? = null
-        val problem = authenticator.tryHosts(config, remember = true, allowed = allowed) { endpoint ->
-            current = endpoint
-            if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim())) {
-                failures?.put(endpoint.routerHost, SshIssue.LocalNetworkPermissionDenied)
-                return@tryHosts SshIssue.LocalNetworkPermissionDenied
-            }
-            val client = OpenWrtSshClient(appContext, network).apply { hasAlternatives = failures != null }
-            val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client) { password, key ->
-                val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
-                    else client.wakeWithPrivateKey(endpoint, key, beforeSend)
-                val issue = (result as? SshExecutionResult.Problem)?.issue
-                if (failures != null && issue is SshIssue.HostKeyUnknown) {
-                    if (untrusted == null) untrusted = Result.SshProblem(issue, password.orEmpty(), endpoint = endpoint)
-                } else {
-                    outcome = mapSshResult(result, password.orEmpty(),
-                        if (issue is SshIssue.HostKey) key?.copyOf() else key)
+        val round = if (failures != null) WakeAuthenticator.RoundSecrets() else null
+        val problem = try {
+            authenticator.tryHosts(config, remember = true, allowed = allowed) { endpoint ->
+                current = endpoint
+                if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim())) {
+                    failures?.put(endpoint.routerHost, SshIssue.LocalNetworkPermissionDenied)
+                    return@tryHosts SshIssue.LocalNetworkPermissionDenied
                 }
-                issue
+                val client = OpenWrtSshClient(appContext, network).apply { hasAlternatives = failures != null }
+                val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client, round = round) { password, key ->
+                    val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
+                        else client.wakeWithPrivateKey(endpoint, key, beforeSend)
+                    val issue = (result as? SshExecutionResult.Problem)?.issue
+                    if (failures != null && issue is SshIssue.HostKeyUnknown) {
+                        if (untrusted == null) untrusted = Result.SshProblem(issue, password.orEmpty(), endpoint = endpoint)
+                    } else if (round == null || !issue.canTryNextHost()) {
+                        outcome = mapSshResult(result, password.orEmpty(),
+                            if (issue is SshIssue.HostKey) key?.copyOf() else key)
+                    }
+                    issue
+                }
+                if (failure != null) failures?.put(endpoint.routerHost, failure)
+                failure
             }
-            if (failure != null) failures?.put(endpoint.routerHost, failure)
-            failure
+        } finally {
+            round?.close()
         }
         return when (problem) {
             null -> checkNotNull(outcome)
@@ -349,7 +357,7 @@ class WakeExecutor(
             is SshExecutionResult.Success -> Result.Success(appContext.sshCommandMessage(
                 appContext.getString(if (privateKeyBytes != null) R.string.ssh_key_auth_success else R.string.ssh_exec_success),
                 result.output, result.errorOutput
-            ))
+            ), result.host, result.authenticatedWith)
             is SshExecutionResult.Problem -> when (result.issue) {
                 is SshIssue.HostKey -> Result.SshProblem(result.issue, password, privateKeyBytes)
                 else -> Result.SshProblem(result.issue)

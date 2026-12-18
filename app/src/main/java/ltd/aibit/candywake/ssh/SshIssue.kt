@@ -51,7 +51,10 @@ enum class SshConfigError {
 
 /** Success 仅表示远端唤醒命令以 0 退出，不代表目标设备已经开机。 */
 sealed interface SshExecutionResult {
-    data class Success(val output: String, val errorOutput: String) : SshExecutionResult
+    data class Success(
+        val output: String, val errorOutput: String,
+        val host: String? = null, val authenticatedWith: Int? = null
+    ) : SshExecutionResult
     data class Problem(val issue: SshIssue) : SshExecutionResult
 }
 

@@ -657,6 +657,43 @@ class WakeSchedulesTest {
         }
     }
 
+    @Test fun connectionFailuresRetrySingleButVisitEachAlternateJustOnce() = runBlocking {
+        api.setEnabled(true)
+        val auth = WakeAuthenticator(context)
+        assertTrue(auth.savePassword(cfg.id, "test-only"))
+        suspend fun checkRound(multiple: Boolean) = coroutineScope {
+            val first = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+            val servers = mutableListOf(first)
+            val counts = mutableListOf<Deferred<Int>>()
+            try {
+                if (multiple) servers += ServerSocket(first.localPort, 8, InetAddress.getByName("127.0.0.2"))
+                for (server in servers) counts += async(Dispatchers.IO) {
+                    var accepted = 0
+                    try {
+                        while (isActive) server.accept().use { accepted++ } // EOF before any SSH authentication.
+                    } catch (closed: SocketException) {
+                        if (!server.isClosed) throw closed
+                    }
+                    accepted
+                }
+                assertTrue(db.saveConfig(cfg.copy(wolMode = WakeConfig.WOL_MODE_SSH, sshPort = first.localPort,
+                    alternateHosts = if (multiple) listOf("127.0.0.2") else emptyList())))
+                val ticket = due()
+                assertTrue(api.admit(ticket, receivedAt = ticket.at))
+                api.execute(ticket)
+                assertEquals(RunStatus.FAILED, api.schedule(cfg.id).first()?.last?.status)
+                assertFalse(api.admit(ticket, receivedAt = ticket.at))
+            } finally {
+                servers.forEach { it.close() }
+            }
+            assertEquals(if (multiple) listOf(1, 1) else listOf(3), counts.awaitAll())
+        }
+        try {
+            checkRound(false)
+            checkRound(true)
+        } finally { auth.clearPassword(cfg.id) }
+    }
+
     @Test fun disablingInHandshakeCancelsConnectionBeforeCommand() = runBlocking {
         api.setEnabled(true)
         val auth = WakeAuthenticator(context)

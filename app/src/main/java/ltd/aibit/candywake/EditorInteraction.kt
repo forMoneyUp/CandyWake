@@ -172,6 +172,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     fun removeManual() { manualDraft = "" }
 
     fun target(id: String?, method: Int = sshAuthMethod) {
+        rejectedAddress = -1
         dismissManual()
         manualDraft = null
         manualStored = method and WakeConfig.SSH_AUTH_MANUAL != 0
@@ -348,6 +349,25 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
 
     var alternateHosts by mutableStateOf(config.alternateHosts)
     val addresses get() = sshHosts(listOf(routerHost) + alternateHosts)
+
+    var rejectedAddress by mutableIntStateOf(-1)
+        private set
+
+    fun updateAddress(index: Int, input: String) {
+        if (!validSshInput(input)) {
+            rejectedAddress = index
+            return
+        }
+        rejectedAddress = -1
+        if (index == 0) routerHost = input
+        else if (index - 1 in alternateHosts.indices)
+            alternateHosts = alternateHosts.toMutableList().apply { set(index - 1, input) }
+    }
+
+    fun removeAddress(index: Int) {
+        rejectedAddress = -1
+        alternateHosts = alternateHosts.filterIndexed { i, _ -> i != index - 1 }
+    }
 
     var routerHost by mutableStateOf(config.routerHost)
     var sshPort by mutableStateOf(config.sshPort.toString())
@@ -741,6 +761,10 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
          */
         if (wakeProgramScanning || pendingScan != null || authController.current != null) return
 
+        if (scanConfig.hosts().any { !validSshHost(it) }) {
+            onMessage(res.getString(R.string.security_host_invalid))
+            return
+        }
         scanWithCredentials(scanConfig)
     }
 

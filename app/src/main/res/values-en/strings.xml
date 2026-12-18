@@ -206,7 +206,8 @@
     <string name="preview_ssh_username_missing">Invalid config: SSH username not set</string>
     <string name="preview_ssh_username_invalid">Invalid config: SSH username contains illegal characters</string>
     <string name="preview_ssh_port_invalid">Invalid config: Invalid SSH port</string>
-    <string name="preview_ssh_prefix">SSH · </string>
+    <string name="preview_ssh_prefix">"SSH · "</string>
+    <string name="preview_ssh_more">" (+%1$d)"</string>
     <string name="unicast_wake">Unicast Wake</string>
     <string name="broadcast_wake">Broadcast Wake</string>
     <string name="lan_scan_no_lan">Not connected to Wi-Fi or a wired LAN. Scanning is unavailable.</string>
@@ -342,6 +343,12 @@
     <string name="wol_forward_port">WOL forwarding port</string>
     <string name="wol_forward_help">The default is 9. Change it only for port mapping or custom forwarding on the router.</string>
     <string name="default_value">Default: %1$s</string>
+    <string name="ssh_address_input_error">Input unchanged. Use address characters only, with no line breaks or control characters. Maximum %1$d characters.</string>
+    <string name="ssh_used_password">Password authentication succeeded</string>
+    <string name="ssh_used_manual">Manually entered key authenticated</string>
+    <string name="ssh_used_file">Imported key authenticated</string>
+    <string name="ssh_used_other">SSH connection established</string>
+    <string name="ssh_wake_sent">%1$s\n%2$s\n%3$s\nWake request sent successfully</string>
     <string name="ssh_host_title">Router / host address</string>
     <string name="ssh_confirm_address">Host %1$s · Port %2$d</string>
     <string name="same_host_warning">Use only different addresses for the same router or SSH host. Mixing hosts can cause wake failures or other unexpected behavior.</string>
