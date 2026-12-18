@@ -75,8 +75,8 @@ private fun LinkProperties.directlyReaches(ip: InetAddress): Boolean =
     linkAddresses.any { (it.address is Inet6Address) == (ip is Inet6Address) } &&
         routes.any { it.destination.prefixLength > 1 && !it.hasGateway() && it.matches(ip) }
 
-// Only use physical link information for ordering. Keep sockets and DNS on the
-// Android default route, including VPN lockdown, exclusions and split tunnels.
+// Rank physical links independently of per-destination socket binding.
+// VPN lockdown, exclusions and split tunnels always use Android routing.
 internal fun Context.sshRoute(hosts: List<String>): SshRoute {
     val unknown = SshRoute(Link.OTHER, false, emptyMap())
     val cm = getSystemService(ConnectivityManager::class.java) ?: return unknown
@@ -112,7 +112,8 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
             if (':' !in raw && !raw.all { it.isDigit() || it == '.' }) continue
             val ip = try { InetAddress.getByName(raw) } catch (_: java.net.UnknownHostException) { continue }
             if (ip.isLoopbackAddress || ip.isAnyLocalAddress) continue
-            if (vpn && link != Link.CELLULAR && physicalLan.any { it.directlyReaches(ip) }) {
+            if ((if (vpn) link != Link.CELLULAR else link == Link.CELLULAR) &&
+                physicalLan.any { it.directlyReaches(ip) }) {
                 ranks[host] = 0
                 continue
             }

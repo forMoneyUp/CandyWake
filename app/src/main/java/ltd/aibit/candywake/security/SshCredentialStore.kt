@@ -10,6 +10,7 @@ import android.util.Base64
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.util.Properties
+import org.json.JSONObject
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.model.hosts
 import javax.crypto.Cipher
@@ -128,26 +129,60 @@ class SshCredentialStore(
                 clearPassword(deviceId)
                 return true
             }
-            val secretKey = getOrCreateSecretKey()
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-
-            if (manual) cipher.updateAAD("manual.$deviceId".encodeToByteArray())
-            val plain = password.toByteArray(StandardCharsets.UTF_8)
-            val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
-
+            val encrypted = encrypt(deviceId, password, manual)
             files.update { values ->
                 values.forgetMethods(deviceId)
-                values[if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId] =
-                    Base64.encodeToString(encrypted, Base64.NO_WRAP)
-                values[if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId] =
-                    Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+                values.putSecret(deviceId, manual, encrypted)
             }
 
             true
         } catch (e: Exception) {
             rethrowCancellation(e)
             false
+        }
+    }
+
+    private fun encrypt(id: String, value: String, manual: Boolean): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        if (manual) cipher.updateAAD("manual.$id".encodeToByteArray())
+        val bytes = value.toByteArray(StandardCharsets.UTF_8)
+        val encrypted = try { cipher.doFinal(bytes) } finally { bytes.fill(0) }
+        return Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)
+    }
+
+    private fun Properties.putSecret(id: String, manual: Boolean, encrypted: String) {
+        val key = if (manual) "manual.$id" else DEVICE_PASSWORD_PREFIX + id
+        val iv = if (manual) "manual_iv.$id" else DEVICE_IV_PREFIX + id
+        if (encrypted.isEmpty()) {
+            remove(key)
+            remove(iv)
+        } else {
+            setProperty(iv, encrypted.substringBefore(':'))
+            setProperty(key, encrypted.substringAfter(':'))
+        }
+    }
+
+    // A device edit publishes a short-lived redo record with the config. Only
+    // ciphertext, IVs and the document reference can cross that commit boundary.
+    internal fun prepareEdit(id: String, password: String?, manual: String?, uri: String?): String? {
+        val removePassword = password == "" && hasPassword(id)
+        if (!removePassword && password.isNullOrEmpty() && manual == null && uri == null) return null
+        val change = JSONObject().put("id", id)
+        if (removePassword) change.put("password", "")
+        else if (!password.isNullOrEmpty()) change.put("password", encrypt(id, password, false))
+        if (manual != null) change.put("manual", if (manual.isEmpty()) "" else encrypt(id, normalizeManualKey(manual), true))
+        if (uri != null) change.put("uri", uri)
+        return change.toString()
+    }
+
+    internal fun applyEdit(change: JSONObject) {
+        val id = change.getString("id")
+        files.update { values ->
+            if (change.has("password")) values.putSecret(id, false, change.getString("password"))
+            if (change.has("manual")) values.putSecret(id, true, change.getString("manual"))
+            values.forgetMethods(id)
         }
     }
 

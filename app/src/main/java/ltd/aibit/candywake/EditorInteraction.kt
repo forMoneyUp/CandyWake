@@ -3,6 +3,7 @@ package ltd.aibit.candywake
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
 import ltd.aibit.candywake.model.*
+import ltd.aibit.candywake.datastore.WakeConfigDataStore
 import ltd.aibit.candywake.util.SecurityUtils
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.wake.*
@@ -26,7 +27,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
      *
      * currentTemporaryKey 对应当前显示的新设备私钥；
      * pendingPickKey 对应扫描认证刚选中的私钥（读取成功前不能覆盖显示值）；
-     * savingTemporaryKey 在保存期间接管临时引用，避免切换设备时误释放。
+     * 提交时由保存协程单独持有 URI 引用，直到凭据写入完成。
      */
     private class TemporaryKeyUri(val uri: String, val deviceId: String) {
         @Volatile var released = false
@@ -34,17 +35,17 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
 
     private var currentTemporaryKey: TemporaryKeyUri? = null
     private var pendingPickKey: TemporaryKeyUri? = null
-    private var savingTemporaryKey: TemporaryKeyUri? = null
+    private var removeStoredUri = false
 
     private fun retainTemporaryKey(uri: String, deviceId: String): TemporaryKeyUri {
         wakeAuthenticator.retainTemporaryPrivateKeyUri(uri)
         return TemporaryKeyUri(uri, deviceId)
     }
 
-    private fun releaseTemporaryKey(key: TemporaryKeyUri?) {
+    private fun releaseTemporaryKey(key: TemporaryKeyUri?, pendingCommit: Boolean = false) {
         if (key == null || key.released) return
         key.released = true
-        wakeAuthenticator.releaseTemporaryPrivateKeyUri(key.uri)
+        wakeAuthenticator.releaseTemporaryPrivateKeyUri(key.uri, pendingCommit)
     }
 
     private fun replaceCurrentTemporaryKey(uri: String, deviceId: String) {
@@ -82,14 +83,6 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         val pending = pendingPickKey
         pendingPickKey = null
         releaseTemporaryKey(pending)
-    }
-
-    private fun releaseAllTemporaryKeys() {
-        releaseTemporaryKeysForNavigation()
-
-        val saving = savingTemporaryKey
-        savingTemporaryKey = null
-        releaseTemporaryKey(saving)
     }
 
     var showDeviceEditor by mutableStateOf(false)
@@ -175,6 +168,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         rejectedAddress = -1
         dismissManual()
         manualDraft = null
+        removeStoredUri = false
         manualStored = method and WakeConfig.SSH_AUTH_MANUAL != 0
         scan.cancel()
         host.releaseKey(AuthOwner.SCAN)
@@ -212,119 +206,65 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     fun saveDevice(config: WakeConfig) {
         if (saveTask.running) return
 
-        val wasEditing = editingDeviceId != null
-        val remember = rememberPassword
+        val id = privateKeyDeviceId
+        if (config.id != id) return
+        val existing = editingDeviceId != null
         val password = sshPassword
-        val keyUri = privateKeyUri
-        val manual = manualDraft
-
-        // 新设备的私钥尚未落库，保存期间把临时引用交给保存任务，
-        // 这样切换设备不会提前释放授权。
-        val savingKey = if (!wasEditing) currentTemporaryKey?.takeIf { it.uri == keyUri } else null
-        if (savingKey != null) {
-            currentTemporaryKey = null
-            savingTemporaryKey = savingKey
+        val passwordChange = when {
+            rememberPassword -> password.takeIf { it.isNotBlank() }
+            existing -> ""
+            else -> null
         }
+        val manual = manualDraft
+        val uri = when {
+            removeStoredUri -> ""
+            !existing -> privateKeyUri.takeIf { it.isNotBlank() }
+            else -> null
+        }
+        val saving = uri?.takeIf { it.isNotEmpty() }?.let { retainTemporaryKey(it, id) }
 
         saveTask.launch {
-            var configSaved = false
-            try {
-                val id = if (wasEditing) config.id.takeIf {
-                    host.repository.saveConfig(config)
-                } else host.repository.addDevice(config)
-
-                if (id == null) {
-                    // 新设备没有创建成功，选中的临时私钥授权也应随之清理。
-                    if (savingKey != null && savingTemporaryKey === savingKey) {
-                        savingTemporaryKey = null
-                        releaseTemporaryKey(savingKey)
-                        if (privateKeyUri == savingKey.uri) privateKeyUri = ""
+            // A tapped save belongs to the exit gate until commit, even if Back closes the editor.
+            withContext(NonCancellable) {
+                var pendingCommit = false
+                try {
+                    val saved = withContext(Dispatchers.IO) {
+                        host.repository.saveEditor(config, existing, passwordChange, manual, uri)
                     }
-                    host.message(res.getString(if (wasEditing) R.string.schedule_save_failed else R.string.save_device_limit))
-                    return@launch
-                }
-
-                configSaved = true
-                if (privateKeyDeviceId == config.id) {
-                    editingDeviceId = id
-                }
-
-                // 新增设备成功后，正式保存私钥 URI。
-                if (!wasEditing) {
-                    val uri = if (privateKeyDeviceId == id) privateKeyUri else keyUri
-                    if (uri.isNotBlank()) {
-                        wakeAuthenticator.savePrivateKeyUri(id, uri)
-
-                        // 保存期间用户可能又选了新的私钥；已落库的那份临时引用要收尾。
-                        val stillTemporary = currentTemporaryKey
-                        if (stillTemporary != null && stillTemporary.uri == uri) {
+                    if (!saved) {
+                        host.message(res.getString(if (existing) R.string.schedule_save_failed else R.string.save_device_limit))
+                        return@withContext
+                    }
+                    if (passwordChange != null) wakeAuthenticator.credentialsChanged()
+                    if (privateKeyDeviceId == id && tasks.isActive) {
+                        editingDeviceId = id
+                        sshAuthMethod = config.sshAuthMethod
+                        if (sshPassword == password) sshPassword = ""
+                        if (manualDraft == manual && manual != null) {
+                            manualStored = manual.isNotEmpty()
+                            manualDraft = null
+                        }
+                        if (privateKeyUri == uri) {
+                            removeStoredUri = false
+                            releaseTemporaryKey(currentTemporaryKey)
                             currentTemporaryKey = null
-                            releaseTemporaryKey(stillTemporary)
                         }
                     }
-                }
-
-                if (manual != null) {
-                    val updated = withContext(Dispatchers.IO) {
-                        if (manual.isEmpty()) {
-                            wakeAuthenticator.clearManualKey(id)
-                            true
-                        } else wakeAuthenticator.saveManualKey(id, manual)
-                    }
-                    if (!updated) {
-                        host.message(res.getString(R.string.device_credential_update_failed))
-                        return@launch
-                    }
-                    if (privateKeyDeviceId == id && manualDraft == manual) {
-                        manualStored = manual.isNotEmpty()
-                        manualDraft = null
-                    }
-                }
-                if (remember && password.isNotBlank() &&
-                    !wakeAuthenticator.savePassword(id, password)
-                ) {
-                    host.message(res.getString(R.string.save_password_failed))
-                    return@launch
-                }
-
-                if (!remember && wasEditing) {
-                    wakeAuthenticator.clearPassword(id)
-                }
-
-                if (privateKeyDeviceId == config.id) {
-                    sshAuthMethod = config.sshAuthMethod
-                    if (sshPassword == password) sshPassword = ""
-                }
-
-                host.message(res.getString(R.string.save_success))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (error !is java.io.IOException && error !is SecurityException) throw error
-                host.message(res.getString(if (configSaved) R.string.device_credential_update_failed else R.string.schedule_save_failed))
-            } finally {
-                if (savingKey != null && savingTemporaryKey === savingKey) {
-                    savingTemporaryKey = null
-                    releaseTemporaryKey(savingKey)
+                    host.message(res.getString(R.string.save_success))
+                } catch (error: Exception) {
+                    ltd.aibit.candywake.util.rethrowCancellation(error)
+                    pendingCommit = error is WakeConfigDataStore.CredentialCommitException
+                    host.message(res.getString(if (pendingCommit) R.string.device_credential_update_failed else R.string.schedule_save_failed))
+                } finally {
+                    releaseTemporaryKey(saving, pendingCommit)
                 }
             }
         }
     }
 
-    /**
-     * 清除当前设备的私钥，并释放不再被任何设备或临时编辑引用的旧授权。
-     */
     fun removePrivateKey() {
         releaseTemporaryKeysForNavigation()
-        try {
-            editingDeviceId?.let { wakeAuthenticator.clearPrivateKey(it) }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: java.io.IOException) {
-            onMessage(res.getString(R.string.schedule_save_failed))
-        } catch (_: SecurityException) {
-            onMessage(res.getString(R.string.schedule_save_failed))
-        }
+        removeStoredUri = editingDeviceId != null
         privateKeyUri = ""
     }
 
@@ -332,7 +272,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         tasks.cancel()
         authController.clearOwned(AuthOwner.SCAN)
         pendingScan = null
-        releaseAllTemporaryKeys()
+        releaseTemporaryKeysForNavigation()
         sshPassword = ""
         keyInput = null
         manualDraft = null
@@ -479,6 +419,13 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
     var wakeProgramScanResult by mutableStateOf<WakeProgramScanResult?>(null)
     var pendingScan by mutableStateOf<PendingScan?>(null)
 
+    private fun retryPassword(session: ScanAuthSession, password: String) {
+        val retry = session.copy(passwordOverride = password, privateKeyBytes = null)
+        if (retry.config.alternateHosts.isNotEmpty() || retry.config.sshAuthMethod.countOneBits() > 1)
+            scanWithCredentials(retry.config, retry)
+        else continueWakeProgramScan(retry)
+    }
+
     fun chooseKey(pending: PendingScan? = null): Boolean {
         val device = pending?.session?.deviceId ?: privateKeyDeviceId
         return host.pickKey(AuthOwner.SCAN) { uri ->
@@ -520,9 +467,15 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                 pendingPickKey = picked
                 handleScanAuthResolution(AuthResolution.PrivateKeyPicked(uri))
             } else if (device == editingDeviceId) {
-                // 已有设备仍保持即时保存行为。
-                privateKeyUri = uriString
-                wakeAuthenticator.savePrivateKeyUri(device, uriString)
+                InteractionTask(tasks).launch {
+                    val mask = host.saveCredential(device, uri = uriString)
+                    if (mask == null) onMessage(res.getString(R.string.device_credential_update_failed))
+                    else if (editingDeviceId == device) {
+                        sshAuthMethod = mask
+                        removeStoredUri = false
+                        privateKeyUri = uriString
+                    }
+                }
             } else {
                 // 新设备的私钥延迟到设备保存成功后再落库。
                 privateKeyUri = uriString
@@ -638,19 +591,24 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                     resolution.password.isNotBlank()
                 ) {
                     if (deviceId == editingDeviceId) {
-                        if (!wakeAuthenticator.savePassword(deviceId, resolution.password)) {
-                            onMessage(res.getString(R.string.ssh_password_save_failed))
+                        scan.launch {
+                            val mask = host.saveCredential(deviceId, password = resolution.password)
+                            if (deviceId != editingDeviceId || !isActive) return@launch
+                            if (mask == null) onMessage(res.getString(R.string.ssh_password_save_failed))
+                            else {
+                                sshAuthMethod = mask
+                                rememberPassword = true
+                            }
+                            retryPassword(pending.session, resolution.password)
                         }
+                        return
                     } else if (editingDeviceId == null && deviceId == privateKeyDeviceId) {
                         sshPassword = resolution.password
                         rememberPassword = true
                     }
                 }
 
-                val retry = pending.session.copy(passwordOverride = resolution.password, privateKeyBytes = null)
-                if (retry.config.alternateHosts.isNotEmpty() || retry.config.sshAuthMethod.countOneBits() > 1)
-                    scanWithCredentials(retry.config, retry)
-                else continueWakeProgramScan(retry)
+                retryPassword(pending.session, resolution.password)
             }
 
             is AuthResolution.ChoosePrivateKey -> {
@@ -695,7 +653,10 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                          * 读取期间可能已有更新的选择取代本次选择，
                          * 不能把过期结果写回当前编辑设备。
                          */
-                        if (picked != null && picked.released) return@launch
+                        if (picked != null && picked.released) {
+                            bytes.fill(0)
+                            return@launch
+                        }
 
                         /*
                          * 只有明确在编辑已有设备时才落库；
@@ -705,16 +666,25 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
 
                         if (deviceId != null && deviceId == editingDeviceId) {
                             phase = SshPhase.CREDENTIAL_WRITE
-                            wakeAuthenticator.savePrivateKeyUri(
-                                deviceId,
-                                uriString
-                            )
+                            val mask = host.saveCredential(deviceId, uri = uriString)
+                            if (!isActive || picked?.released == true || deviceId != editingDeviceId) {
+                                bytes.fill(0)
+                                releasePendingPick(picked)
+                                return@launch
+                            }
+                            if (mask == null) {
+                                bytes.fill(0)
+                                throw WakeConfigDataStore.CredentialCommitException()
+                            }
+                            sshAuthMethod = mask
                             if (privateKeyDeviceId == deviceId) {
+                                removeStoredUri = false
                                 privateKeyUri = uriString
                             }
                             releasePendingPick(picked)
                         } else {
                             if (privateKeyDeviceId == deviceId) {
+                                removeStoredUri = false
                                 privateKeyUri = uriString
                             }
                             commitPendingPick(picked)

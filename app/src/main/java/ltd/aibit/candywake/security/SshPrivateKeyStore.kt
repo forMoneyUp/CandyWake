@@ -89,7 +89,7 @@ class SshPrivateKeyStore(
     /**
      * 临时编辑结束引用时释放一次；只有最后一个引用消失后才考虑释放系统授权。
      */
-    internal fun releaseTemporaryUri(uri: String) = synchronized(lock) {
+    internal fun releaseTemporaryUri(uri: String, pendingCommit: Boolean = false) = synchronized(lock) {
         if (uri.isNotBlank()) {
             val count = temporaryUses[uri]
             if (count != null) {
@@ -99,7 +99,7 @@ class SshPrivateKeyStore(
                     temporaryUses[uri] = count - 1
                 }
 
-                releaseIfUnused(uri)
+                if (!pendingCommit) releaseIfUnused(uri)
             }
         }
     }

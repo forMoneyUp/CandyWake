@@ -52,7 +52,8 @@ data class WakeConfig(
     val ubuntuTargetBroadcast: String = "192.168.1.255",
     val ubuntuUdpPort: Int = 9,
     val ubuntuExtraArgs: String = "",
-    val alternateHosts: List<String> = emptyList()
+    val alternateHosts: List<String> = emptyList(),
+    internal val credentialsPending: Boolean = false
 ) {
     companion object {
         // 唤醒模式常量
@@ -64,6 +65,8 @@ data class WakeConfig(
         const val SSH_AUTH_KEY = 2
         // Existing values 1 and 2 still select only the previously active credential.
         const val SSH_AUTH_MANUAL = 4
+        private const val SSH_AUTH_ALL = SSH_AUTH_PASSWORD or SSH_AUTH_KEY or SSH_AUTH_MANUAL
+        internal fun validAuthMask(mask: Int) = mask != 0 && mask and SSH_AUTH_ALL == mask
 
         // 唤醒平台驱动常量
         const val WAKE_METHOD_ETHERWAKE = 1

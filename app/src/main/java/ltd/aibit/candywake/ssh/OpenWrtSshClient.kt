@@ -7,6 +7,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.content.Context
+import ltd.aibit.candywake.schedule.isLocalSshAddress
+import ltd.aibit.candywake.schedule.lanOverride
+import ltd.aibit.candywake.schedule.localHostname
 import ltd.aibit.candywake.R
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.util.SecurityUtils
@@ -665,7 +668,7 @@ class OpenWrtSshClient(
             val connecting = java.util.concurrent.atomic.AtomicReference<Socket>()
             result.invokeOnCancellation { runCatching { connecting.get()?.close() } }
             val tcpTimeout = if (hasAlternatives) minOf(timeout, CONNECT_TIMEOUT_MS / 2) else timeout
-            setSocketFactory(NetworkBoundSocketFactory(boundNetwork, tcpTimeout) { socket ->
+            setSocketFactory(NetworkBoundSocketFactory(boundNetwork, tcpTimeout, context) { socket ->
                 connecting.set(socket)
                 if (!result.isActive) throw kotlinx.coroutines.CancellationException()
             })
@@ -963,17 +966,20 @@ class OpenWrtSshClient(
 internal class NetworkBoundSocketFactory(
     private val network: Network?,
     private val connectTimeoutMs: Int,
+    private val context: Context? = null,
     private val onSocket: (Socket) -> Unit = {}
 ) : com.jcraft.jsch.SocketFactory {
     override fun createSocket(host: String, port: Int): Socket {
-        val addresses = network?.getAllByName(host) ?: InetAddress.getAllByName(host)
+        val resolver = network ?: if (localHostname(host)) context?.lanOverride() else null
+        val addresses = resolver?.getAllByName(host) ?: InetAddress.getAllByName(host)
         if (addresses.isEmpty()) throw UnknownHostException(host)
         val deadline = System.nanoTime() + connectTimeoutMs * 1_000_000L
         for ((index, address) in addresses.withIndex()) {
             ensureThreadActive()
             val remaining = (deadline - System.nanoTime()) / 1_000_000
             if (remaining <= 0) throw java.net.SocketTimeoutException()
-            val socket = network?.socketFactory?.createSocket() ?: Socket()
+            val route = resolver ?: if (address.isLocalSshAddress()) context?.lanOverride(address) else null
+            val socket = route?.socketFactory?.createSocket() ?: Socket()
             try {
                 onSocket(socket)
                 val timeout = if (addresses.size == 1) connectTimeoutMs

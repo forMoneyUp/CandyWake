@@ -215,6 +215,9 @@ class WakeAuthenticator(
         useHistory: Boolean = false,
         attempt: suspend (String?, ByteArray?) -> SshIssue?
     ): SshIssue? {
+        if (config.credentialsPending) return SshIssue.CredentialFailure(
+            SshPhase.CREDENTIAL_WRITE, "CredentialCommitException", SshFailureReason.UNAVAILABLE)
+        if (!WakeConfig.validAuthMask(config.sshAuthMethod)) return SshIssue.InvalidConfig(SshConfigError.BASE_FIELD_UNSAFE)
         // Only saved, multi-credential wakes participate. Scans, diagnosis,
         // unsaved overrides and the single-credential path keep their original behavior.
         val snapshot = if (useHistory && password == null && config.sshAuthMethod.countOneBits() > 1) {
@@ -337,6 +340,12 @@ class WakeAuthenticator(
     internal var passwordRevision by mutableIntStateOf(0)
         private set
 
+    internal fun prepareEdit(id: String, password: String?, manual: String?, uri: String?) =
+        if (password == null && manual == null && uri == null) null
+        else credentialStore.prepareEdit(id, password, manual, uri)
+
+    internal fun credentialsChanged() { passwordRevision++ }
+
     fun savePassword(deviceId: String, password: String): Boolean {
         return credentialStore.savePassword(deviceId, password).also { if (it) passwordRevision++ }
     }
@@ -366,8 +375,8 @@ class WakeAuthenticator(
     /**
      * 临时编辑结束引用私钥 URI；最后一个引用消失且没有设备记录时才释放授权。
      */
-    internal fun releaseTemporaryPrivateKeyUri(uri: String) {
-        privateKeyStore.releaseTemporaryUri(uri)
+    internal fun releaseTemporaryPrivateKeyUri(uri: String, pendingCommit: Boolean = false) {
+        privateKeyStore.releaseTemporaryUri(uri, pendingCommit)
     }
 }
 /**

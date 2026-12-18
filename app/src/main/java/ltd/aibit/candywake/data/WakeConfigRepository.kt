@@ -10,6 +10,16 @@ class WakeConfigRepository(
     private val credentials: WakeAuthenticator
 ) {
 
+    internal suspend fun saveEditor(
+        config: WakeConfig, existing: Boolean, password: String?, manual: String?, uri: String?
+    ): Boolean {
+        if (config.id.isBlank() || !SecurityUtils.isStorable(config)) return false
+        val change = credentials.prepareEdit(config.id, password, manual, uri)
+        if (!dataStore.saveEditor(config, existing, change)) return false
+        if (existing) credentials.forgetEndpoint(config.id, config)
+        return true
+    }
+
     suspend fun saveConfig(
         config: WakeConfig
     ): Boolean {

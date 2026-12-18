@@ -2,6 +2,11 @@ package ltd.aibit.candywake.datastore
 
 import ltd.aibit.candywake.R
 import android.content.Context
+import ltd.aibit.candywake.security.SshCredentialStore
+import ltd.aibit.candywake.security.SshPrivateKeyStore
+import ltd.aibit.candywake.util.rethrowCancellation
+import java.io.IOException
+import org.json.JSONObject
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.MultiProcessDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
@@ -89,6 +94,8 @@ class WakeConfigDataStore internal constructor(
         val LAST_SELECTED_IDS =
             stringSetPreferencesKey("last_selected_ids")
 
+        val SINGLE_PENDING = stringPreferencesKey("pending_device_credentials")
+        fun pending(id: String) = stringPreferencesKey("pending_device_credentials_$id")
         val LEGACY_MIGRATION_COMPLETED =
             booleanPreferencesKey("legacy_migration_completed")
 }
@@ -222,16 +229,16 @@ class WakeConfigDataStore internal constructor(
         return Home(p.currentConfig(devices), devices, p[Keys.LAST_SELECTED_IDS].orEmpty(), p[Keys.AUTO_RUN_ENABLED] ?: false)
     }
 
-    internal val home get() = store.data.map(::homeOf).distinctUntilChanged()
+    internal val home get() = committed.map(::homeOf).distinctUntilChanged()
 
     // Tile keeps selection order and counts missing records, without decoding unselected devices.
     internal suspend fun selectedConfigs(): List<WakeConfig?> {
-        val p = store.data.first()
+        val p = committed.first()
         return p[Keys.LAST_SELECTED_IDS].orEmpty().map { deviceConfig(p, it) }
     }
 
-    val config get() = store.data.map { it.currentConfig() }.distinctUntilChanged()
-    val devices get() = store.data.map { it.records() }.distinctUntilChanged()
+    val config get() = committed.map { it.currentConfig() }.distinctUntilChanged()
+    val devices get() = committed.map { it.records() }.distinctUntilChanged()
     val lastSelectedIds get() = store.data.map { it[Keys.LAST_SELECTED_IDS].orEmpty() }.distinctUntilChanged()
 
     // =============================================================
@@ -250,7 +257,85 @@ class WakeConfigDataStore internal constructor(
         migrated(store.data.first())
     }
 
-    internal val activityPreferences get() = store.data.map { migrated(it) }
+    internal val activityPreferences get() = committed.map { migrated(it) }
+
+    // Earlier 1.1 builds had one in-flight edit. Only the recorded device may consume it.
+    private fun Preferences.pendingKey(id: String): Preferences.Key<String> {
+        val single = this[Keys.SINGLE_PENDING]
+        if (single != null && id.isNotBlank()) {
+            val owner = try { JSONObject(single).optString("id") } catch (_: org.json.JSONException) { null }
+            if (owner == id) return Keys.SINGLE_PENDING
+        }
+        return Keys.pending(id)
+    }
+
+    private fun Preferences.hasPending(id: String) = pendingKey(id) in this
+
+    // Only uncommitted credentials need a second write. Readers in either process
+    // can finish a stopped writer. Keep failures isolated to the affected device.
+    internal val committed get() = store.data.map { snapshot ->
+        val pending = snapshot[Keys.DEVICE_IDS].orEmpty().filter { snapshot.hasPending(it) }
+        var current = snapshot
+        for (id in pending) {
+            try {
+                current = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { commitCredentials(id) }
+            } catch (failure: CredentialCommitException) {
+                // Keep this device unavailable for SSH until recovery, without hiding its configured methods.
+            }
+        }
+        current
+    }
+
+    private fun MutablePreferences.stageCredentials(id: String, change: String?) {
+        val key = pendingKey(id)
+        if (key in this) throw CredentialCommitException()
+        if (change != null) this[key] = change
+    }
+
+    private suspend fun commitCredentials(id: String): Preferences = try {
+        store.edit { p ->
+            val key = p.pendingKey(id)
+            val change = JSONObject(p[key] ?: return@edit)
+            require(change.getString("id") == id)
+            if (id in p[Keys.DEVICE_IDS].orEmpty()) {
+                val context = requireNotNull(appContext)
+                SshCredentialStore(context).applyEdit(change)
+                if (change.has("uri")) SshPrivateKeyStore(context).savePrivateKeyUri(id, change.getString("uri"))
+            }
+            p.remove(key)
+        }
+    } catch (error: Exception) {
+        rethrowCancellation(error)
+        throw CredentialCommitException()
+    }
+
+    internal suspend fun saveEditor(config: WakeConfig, existing: Boolean, change: String?): Boolean {
+        if (store.data.first().hasPending(config.id)) commitCredentials(config.id)
+        if (existing) {
+            if (!saveConfig(config, change)) return false
+        } else if (addDevice(config, change) == null) return false
+        if (change != null) commitCredentials(config.id)
+        return true
+    }
+
+    // A picker or authentication dialog saves only the selected credential.
+    // Never write the editor draft, selection, or a stale configuration snapshot.
+    internal suspend fun saveCredential(id: String, method: Int, change: String): Int? {
+        if (store.data.first().hasPending(id)) commitCredentials(id)
+        var mask: Int? = null
+        store.edit { p ->
+            val config = deviceConfig(p, id) ?: return@edit
+            if (!WakeConfig.validAuthMask(config.sshAuthMethod)) return@edit
+            val methods = config.sshAuthMethod or method
+            p.stageCredentials(id, change)
+            p[DeviceKeys("device_${id}_").sshAuthMethod] = methods
+            mask = methods
+        }
+        if (mask != null) commitCredentials(id)
+        return mask
+    }
+
+    internal class CredentialCommitException : IOException()
 
     // Reuse the first snapshot unless the upgrade actually needs a transaction.
     private suspend fun migrated(snapshot: Preferences): Preferences {
@@ -278,9 +363,9 @@ class WakeConfigDataStore internal constructor(
     /**
      * 更新已有设备配置，不创建新设备。
      */
-    suspend fun saveConfig(
-        config: WakeConfig
-    ): Boolean {
+    suspend fun saveConfig(config: WakeConfig) = saveConfig(config, null)
+
+    private suspend fun saveConfig(config: WakeConfig, change: String?): Boolean {
         if (config.id.isBlank()) {
             return false
         }
@@ -291,6 +376,7 @@ class WakeConfigDataStore internal constructor(
             if (config.id !in preferences[Keys.DEVICE_IDS].orEmpty()) {
                 return@edit
             }
+            preferences.stageCredentials(config.id, change)
             preferences.writeDevice(config.id, config)
             preferences[Keys.CURRENT_DEVICE_ID] =
                 config.id
@@ -307,9 +393,9 @@ class WakeConfigDataStore internal constructor(
      *     UUID -> 成功
      *     null -> 已达到 10 台上限
      */
-    suspend fun addDevice(
-        config: WakeConfig
-    ): String? {
+    suspend fun addDevice(config: WakeConfig) = addDevice(config, null)
+
+    private suspend fun addDevice(config: WakeConfig, change: String?): String? {
 
         var result: String? = null
 
@@ -336,6 +422,7 @@ class WakeConfigDataStore internal constructor(
             preferences[Keys.DEVICE_IDS] = ids
             preferences[Keys.DEVICE_ORDER] = if (order.isEmpty()) uniqueId
                 else uniqueId + "," + order.joinToString(",")
+            preferences.stageCredentials(uniqueId, change)
             preferences.writeDevice(uniqueId, config)
             preferences[Keys.CURRENT_DEVICE_ID] =
                 uniqueId
@@ -399,6 +486,7 @@ class WakeConfigDataStore internal constructor(
             val scheduleKey = ltd.aibit.candywake.schedule.planKey(deviceId)
             hadLegacySchedule = scheduleKey in preferences
             preferences.remove(scheduleKey)
+            preferences.remove(preferences.pendingKey(deviceId))
             ids.remove(deviceId)
 
             preferences[Keys.DEVICE_IDS] =
@@ -505,7 +593,7 @@ class WakeConfigDataStore internal constructor(
         val legacy = id.isEmpty()
         return WakeConfig(
             id = id,
-            name = if (legacy) defaults.name else this[keys.name]
+            name = if (legacy) appContext?.getString(R.string.device_default) ?: defaults.name else this[keys.name]
                 ?: appContext?.getString(R.string.device_unnamed) ?: "未命名设备",
             lastUsedTime = if (legacy) defaults.lastUsedTime else this[keys.lastUsedTime] ?: defaults.lastUsedTime,
             wolMode = this[keys.wolMode] ?: defaults.wolMode,
@@ -519,6 +607,7 @@ class WakeConfigDataStore internal constructor(
             sshPort = this[keys.sshPort] ?: defaults.sshPort,
             sshUsername = this[keys.sshUsername] ?: defaults.sshUsername,
             sshAuthMethod = this[keys.sshAuthMethod] ?: defaults.sshAuthMethod,
+            credentialsPending = hasPending(id),
             sshWakeMethod = this[keys.sshWakeMethod] ?: defaults.sshWakeMethod,
             ethInterface = this[keys.ethInterface] ?: defaults.ethInterface,
             ethExtraArgs = this[keys.ethExtraArgs] ?: defaults.ethExtraArgs,

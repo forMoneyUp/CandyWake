@@ -21,6 +21,11 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import android.net.Network
+import ltd.aibit.candywake.schedule.findLanNetwork
+import ltd.aibit.candywake.schedule.isLocalSshAddress
+import ltd.aibit.candywake.schedule.resolveWakeRoute
+import ltd.aibit.candywake.schedule.lanOverride
+import ltd.aibit.candywake.schedule.localHostname
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -93,7 +98,7 @@ class WakeExecutor(
 
         return capabilities?.hasTransport(
             android.net.NetworkCapabilities.TRANSPORT_CELLULAR
-        ) == true
+        ) == true && findLanNetwork(connectivityManager) == null
     }
     /**
      * 检查当前应用是否具有 Android 17 本地网络权限。
@@ -123,7 +128,8 @@ class WakeExecutor(
         }
 
         val addresses = try {
-            InetAddress.getAllByName(host)
+            val lan = if (localHostname(host)) appContext.lanOverride() else null
+            lan?.getAllByName(host) ?: InetAddress.getAllByName(host)
         } catch (e: Exception) {
             rethrowCancellation(e)
             // DNS 解析失败时不在这里改变原有 SSH 错误处理。
@@ -131,8 +137,7 @@ class WakeExecutor(
         }
 
         return addresses.any { address ->
-            address.isSiteLocalAddress ||
-                    address.isLinkLocalAddress
+            address.isLocalSshAddress()
         }
     }
 
@@ -210,7 +215,8 @@ class WakeExecutor(
             if (!hasLocalNetworkPermission()) {
                 return@withContext Result.NeedLocalNetworkPermission { execute(config, network, beforeSend) }
             }
-            sendTraditionalWol(config, cleanMac, network, beforeSend)
+            val route = network ?: resolveWakeRoute(appContext, config).network
+            sendTraditionalWol(config, cleanMac, route, beforeSend)
         }
     }
 
@@ -440,7 +446,7 @@ class WakeExecutor(
                     DatagramPacket(
                         magicPacket,
                         magicPacket.size,
-                        InetAddress.getByName(targetAddress.trim()),
+                        network?.getByName(targetAddress.trim()) ?: InetAddress.getByName(targetAddress.trim()),
                         config.udpPort
                     )
 

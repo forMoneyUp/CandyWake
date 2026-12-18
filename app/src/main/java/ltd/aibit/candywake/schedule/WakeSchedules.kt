@@ -72,7 +72,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
         if (ids.isEmpty()) return false
         val recoveryEnabled = app.scheduleReceiverEnabled()
         return ids.any { id ->
-            val record = schedule.safeRecord(id) ?: return@any true
+            val record = schedule.safeRecord(id) ?: return@any false
             record.plan.enabled &&
                 (!recoveryEnabled || record.nextAt == null || record.nextAt <= now || record.last?.status == RunStatus.RUNNING)
         }
@@ -101,7 +101,6 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                 for (id in p.planIds()) {
                     val record = p.safeRecord(id)
                     if (record == null) {
-                        p.remove(planKey(id))
                         alarms.cancel(id)
                         continue
                     }
@@ -145,10 +144,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                 alarms.cancel(id)
                 scheduleDb.store.edit { p ->
                     val record = p.safeRecord(id)
-                    if (record == null) {
-                        p.remove(planKey(id))
-                        return@edit
-                    }
+                    if (record == null) return@edit
                     val result = arm(p, id, record)
                     if (result == Registration.NEEDS_EXACT_PERMISSION || result == Registration.SYSTEM_REJECTED) {
                         failed = true
@@ -161,7 +157,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                     alarms.cancel(id)
                     scheduleDb.store.edit { p ->
                         val record = p.safeRecord(id)
-                        if (record == null) p.remove(planKey(id)) else arm(p, id, record)
+                        if (record != null) arm(p, id, record)
                     }
                 }
             }
@@ -294,7 +290,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                     target.remove(planKey(id))
                 }
                 alarms.cancel(id)
-            } else if (current == null) {
+            } else if (current == null && deviceDb.deviceConfig(devices, id) == null) {
                 scheduleDb.store.edit { it.remove(planKey(id)) }
                 alarms.cancel(id)
             }
@@ -344,7 +340,12 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
         if (due != null && due <= now) {
             val consumed = if (record.plan.repeat.usesDates)
                 maxOf(record.consumedDate, record.plan.lastElapsedDate(now) ?: 0) else record.consumedDate
-            updated = updated.copy(last = ScheduleResult(due, now, RunStatus.MISSED, missedReason), consumedDate = consumed)
+            // A stale nextAt must not downgrade the *same* claimed occurrence to a miss.
+            // A later, independent occurrence still replaces the previous result.
+            val last = updated.last
+            val result = if (last?.status == RunStatus.UNKNOWN && last.occurrence == due) last
+                else ScheduleResult(due, now, RunStatus.MISSED, missedReason)
+            updated = updated.copy(last = result, consumedDate = consumed)
         }
         return arm(p, id, updated, now)
     }
@@ -377,7 +378,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                     for (id in p.planIds()) {
                         val record = p.safeRecord(id)
                         if (record == null) {
-                            p.remove(planKey(id))
+                            if (deviceDb.deviceConfig(devices, id) == null) p.remove(planKey(id))
                             alarms.cancel(id)
                             continue
                         }
@@ -441,7 +442,6 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                 }
                 val record = p.safeRecord(ticket.id)
                 if (record == null) {
-                    p.remove(planKey(ticket.id))
                     decision = "corrupt_record"
                     return@edit
                 }
@@ -510,7 +510,7 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
     internal suspend fun execute(ticket: AlarmTicket) {
         ScheduleTrace.event("execute_start") { "id=${ScheduleTrace.ticket(ticket.id)} at=${ticket.at}" }
         scheduleDb.ensureMigrated(app)
-        val devices = deviceDb.store.data.first()
+        val devices = deviceDb.committed.first()
         val run = Running(ticket, currentCoroutineContext().job)
         var config: WakeConfig? = null
         var status = RunStatus.CANCELLED

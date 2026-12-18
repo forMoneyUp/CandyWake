@@ -138,6 +138,7 @@ class ScheduleProcessTest {
             }
             WakeSchedules(context, localWrites = true).recover(0, false, 0)
             assertNull(schedule.store.data.first().record(badId))
+            assertEquals("{not-json", schedule.store.data.first()[planKey(badId)])
             assertNotNull(schedule.store.data.first().record(goodId))
         } finally {
             schedule.store.edit { it.clear() }

@@ -6,15 +6,12 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import ltd.aibit.candywake.model.WakeConfig
 import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 
-/**
- * 定时执行时实际应该使用的网络。
- *
- * activeNetwork 只是系统默认网络：Wi-Fi 没有外网、默认切到蜂窝，或 VPN 成为默认网络时，
- * 它并不等于能到达路由器的局域网。定时 WOL/SSH 必须显式找到并绑定 Wi-Fi/以太网。
- */
+// UNBOUND lets Android apply default, VPN and split routing. SSH can still
+// choose a LAN per resolved destination when the default is cellular.
 internal enum class WakeNetworkRequirement { LAN, INTERNET, UNBOUND }
 
 internal data class WakeRoute(
@@ -24,75 +21,72 @@ internal data class WakeRoute(
 
 private val ipv4Literal = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 
-/**
- * 解析目标需要的网络类型，并选择对应 Network。
- *
- * - 传统 WOL：必须走局域网（广播/单播到局域网地址）。
- * - SSH 到局域网/链路本地地址：必须走局域网，避免落到蜂窝网络后连接超时。
- * - SSH 到公网地址：使用已验证可上网的默认网络。
- * - 回环地址：不需要绑定网络（测试、adb reverse 场景）。
- */
+internal fun InetAddress.isLocalSshAddress(): Boolean =
+    isSiteLocalAddress || isLinkLocalAddress || (this is Inet6Address && address[0].toInt() and 0xfe == 0xfc)
+
+internal fun localHostname(host: String): Boolean {
+    val name = host.trimEnd('.')
+    return ':' !in name && ('.' !in name || name.endsWith(".local", true) || name.endsWith(".lan", true))
+}
+
+private fun NetworkCapabilities.isLan() =
+    hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+
 internal fun resolveWakeRoute(context: Context, target: WakeConfig): WakeRoute {
+    val unbound = WakeRoute(null, WakeNetworkRequirement.UNBOUND)
+    val udp = target.wolMode == WakeConfig.WOL_MODE_LOCAL
+    if (!udp && target.alternateHosts.isNotEmpty()) return unbound
+    val host = if (!udp) target.routerHost.trim()
+        else if (target.useUnicast) target.unicastAddress else target.broadcastAddress
+    val ip = parseLiteral(host)
+    if (ip?.isLoopbackAddress == true) return unbound
+
     val manager = context.getSystemService(ConnectivityManager::class.java)
         ?: return WakeRoute(null, WakeNetworkRequirement.LAN)
-
-    if (target.wolMode == WakeConfig.WOL_MODE_LOCAL) {
-        val address = if (target.useUnicast) target.unicastAddress else target.broadcastAddress
-        if (isLoopbackLiteral(address)) return WakeRoute(null, WakeNetworkRequirement.UNBOUND)
-        return WakeRoute(findLanNetwork(manager), WakeNetworkRequirement.LAN)
+    val active = manager.activeNetwork
+    val caps = active?.let(manager::getNetworkCapabilities)
+    if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) return unbound
+    if (udp || ip?.isLocalSshAddress() == true) {
+        return WakeRoute(findLanNetwork(manager, ip), WakeNetworkRequirement.LAN)
     }
-
-    // Let Android apply per-destination VPN/split routes. Never pin the backup
-    // endpoints to the network chosen for the first address.
-    if (target.alternateHosts.isNotEmpty() ||
-        manager.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true)
-        return WakeRoute(null, WakeNetworkRequirement.UNBOUND)
-    val host = parseLiteral(target.routerHost)
-    if (host?.isLoopbackAddress == true) return WakeRoute(null, WakeNetworkRequirement.UNBOUND)
-    if (host != null && (host.isSiteLocalAddress || host.isLinkLocalAddress)) {
-        return WakeRoute(findLanNetwork(manager), WakeNetworkRequirement.LAN)
+    if (ip == null && localHostname(host)) {
+        findLanNetwork(manager, anyFamily = true)?.let { return WakeRoute(it, WakeNetworkRequirement.LAN) }
     }
-    if (host == null) {
-        // 域名在后台无法可靠地用默认网络解析；有局域网时优先走局域网 DNS/路由。
-        findLanNetwork(manager)?.let { return WakeRoute(it, WakeNetworkRequirement.LAN) }
-    }
-
-    // 没有可用的局域网时，公网目标才使用已验证可上网的默认网络。
-    val active = manager.activeNetwork?.takeIf { network ->
-        val capabilities = manager.getNetworkCapabilities(network) ?: return@takeIf false
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }
-    return WakeRoute(active, WakeNetworkRequirement.INTERNET)
+    val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    // Use Android DNS for normal names. Their individual answers may include
+    // both a direct LAN address and an Internet address.
+    if (ip == null && (online || caps?.isLan() == true)) return unbound
+    return WakeRoute(active.takeIf { online }, WakeNetworkRequirement.INTERNET)
 }
 
-/**
- * 从所有网络中挑选真正承载 IPv4 局域网地址的 Wi-Fi/以太网。
- *
- * 不能只看 activeNetwork；这正是“activeNetwork 非空但实际不可用”的根因。
- */
-internal fun findLanNetwork(manager: ConnectivityManager): Network? {
-    @Suppress("DEPRECATION")
-    val candidates = linkedSetOf<Network>().apply {
-        manager.activeNetwork?.let(::add)
-        addAll(manager.allNetworks)
-    }
-
-    return candidates.firstOrNull { network ->
-        val capabilities = manager.getNetworkCapabilities(network) ?: return@firstOrNull false
-        val lanTransport = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
-        if (!lanTransport) return@firstOrNull false
-
-        val link = manager.getLinkProperties(network) ?: return@firstOrNull false
-        link.linkAddresses.any { linkAddress ->
-            linkAddress.address is Inet4Address && !linkAddress.address.isLoopbackAddress
+internal fun findLanNetwork(
+    manager: ConnectivityManager, target: InetAddress? = null, anyFamily: Boolean = false
+): Network? {
+    fun usable(network: Network): Boolean {
+        val caps = manager.getNetworkCapabilities(network) ?: return false
+        if (!caps.isLan() || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+        val link = manager.getLinkProperties(network) ?: return false
+        return link.linkAddresses.any {
+            val address = it.address
+            !address.isLoopbackAddress && (anyFamily || if (target is Inet6Address)
+                address is Inet6Address else address is Inet4Address)
         }
     }
+    val active = manager.activeNetwork
+    if (active != null && usable(active)) return active
+    @Suppress("DEPRECATION") // One snapshot, no ongoing callback.
+    return manager.allNetworks.firstOrNull { it != active && usable(it) }
 }
 
-private fun isLoopbackLiteral(value: String): Boolean =
-    parseLiteral(value)?.isLoopbackAddress == true
+// Resolve a named local endpoint on the LAN only when it is not the default.
+// Never bind an SSH socket away from a VPN. Public hosts need no extra IPC.
+internal fun Context.lanOverride(target: InetAddress? = null): Network? {
+    val manager = getSystemService(ConnectivityManager::class.java) ?: return null
+    val caps = manager.activeNetwork?.let(manager::getNetworkCapabilities)
+    if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true || caps?.isLan() == true) return null
+    return findLanNetwork(manager, target, anyFamily = target == null)
+}
 
 private fun parseLiteral(value: String): InetAddress? {
     val host = value.trim().removePrefix("[").removeSuffix("]")

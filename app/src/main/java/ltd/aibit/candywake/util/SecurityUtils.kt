@@ -49,7 +49,8 @@ object SecurityUtils {
     }
 
     fun hasSafeShellFields(config: WakeConfig): Boolean = with(config) {
-        isShellSafe(macAddress) && isShellSafe(routerHost) &&
+        (wolMode != WakeConfig.WOL_MODE_SSH || WakeConfig.validAuthMask(sshAuthMethod)) &&
+            isShellSafe(macAddress) && isShellSafe(routerHost) &&
             alternateHosts.size < MAX_SSH_HOSTS && alternateHosts.all(::validSshHost) && isShellSafe(sshUsername) &&
             isShellSafe(broadcastAddress) && isShellSafe(unicastAddress) &&
             isShellSafe(ethInterface) && isShellSafe(ethExtraArgs) &&

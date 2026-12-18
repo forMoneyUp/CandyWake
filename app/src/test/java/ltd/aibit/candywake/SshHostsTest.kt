@@ -6,6 +6,23 @@ import org.junit.Test
 import ltd.aibit.candywake.wake.*
 
 class SshHostsTest {
+    @Test fun blankAlternatesAreRemovedFromDraftAndRejectedInStoredConfigs() {
+        val base = WakeConfig(wolMode = WakeConfig.WOL_MODE_SSH, routerHost = "example.org",
+            macAddress = "02:00:00:00:00:01")
+        assertTrue(ltd.aibit.candywake.util.SecurityUtils.isStorable(base))
+        for (blank in listOf("", " ", "\t")) {
+            assertEquals(listOf(base.routerHost), sshHosts(listOf(base.routerHost, blank)))
+            val invalid = base.copy(alternateHosts = listOf(blank))
+            assertFalse(ltd.aibit.candywake.util.SecurityUtils.isStorable(invalid))
+            assertFalse(ltd.aibit.candywake.util.SecurityUtils.hasSafeShellFields(invalid))
+        }
+    }
+
+    @Test fun onlyKnownNonemptyCredentialMasksCanExecute() {
+        for (bits in -1..15) assertEquals(bits in 1..7, WakeConfig.validAuthMask(bits))
+        assertFalse(WakeConfig.validAuthMask(Int.MIN_VALUE))
+    }
+
     @Test fun routePriorityIsStableAndLocalToNetwork() {
         val hosts = listOf("name", "v4", "v6", "lan", "other")
         val lan = ltd.aibit.candywake.wake.SshRoute(ltd.aibit.candywake.wake.Link.WIFI, false,

@@ -457,16 +457,11 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
             is AuthResolution.Password -> {
                 pendingWake = null
 
-                if (
-                    resolution.remember &&
-                    resolution.password.isNotBlank()
-                ) {
-                    if (!wakeAuthenticator.savePassword(pending.config.id, resolution.password)) {
+                work.launch {
+                    if (resolution.remember && resolution.password.isNotBlank() &&
+                        host.saveCredential(pending.config.id, password = resolution.password) == null) {
                         onMessage(wakeResources.getString(R.string.ssh_password_save_failed))
                     }
-                }
-
-                work.launch {
                     val result =
                         executor.executeWithPassword(
                             pending.endpoint,
@@ -511,15 +506,11 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
 
                 pendingWake = null
 
-                wakeAuthenticator.savePrivateKeyUri(
-                    pending.config.id,
-                    uri.toString()
-                )
-
                 work.launch {
-                    val result =
-                        executor.execute(pending.endpoint)
-
+                    val mask = host.saveCredential(pending.config.id, uri = uri.toString())
+                    val result = if (mask == null)
+                        WakeExecutor.Result.Failed(wakeResources.getString(R.string.device_credential_update_failed))
+                    else executor.execute(pending.endpoint.copy(sshAuthMethod = mask))
                     pending.complete(result)
                 }
             }
@@ -666,7 +657,7 @@ internal suspend fun ActivityInteractions.interactiveWake(
             val answer = auth.ask { AuthRequest.Password(AuthOwner.HOME, it) } as? AuthResolution.Password ?: return null
             if (!matchesDevice(config)) return invalid()
             password = answer.password
-            if (answer.remember && !withContext(Dispatchers.IO) { credentials.savePassword(config.id, answer.password) })
+            if (answer.remember && saveCredential(config.id, password = answer.password) == null)
                 message(context.getString(R.string.ssh_password_save_failed))
         }
         var batch: AuthRequest.TrustAddresses? = null

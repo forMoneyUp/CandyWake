@@ -386,6 +386,24 @@ class WakeSchedulesTest {
         assertFalse(api.admit(ticket))
     }
 
+    @Test fun recoveryPreservesUncertainClaimButReportsIndependentMiss() = runBlocking {
+        api.setEnabled(true)
+        val ticket = due()
+        val earlier = ticket.at - 86_400_000L
+        for (at in listOf(ticket.at, earlier)) {
+            scheduleDb.store.edit { p ->
+                val r = requireNotNull(p.record(cfg.id))
+                p[planKey(cfg.id)] = r.copy(consumedDate = localDate(at), nextAt = ticket.at,
+                    last = ScheduleResult(at, 0, RunStatus.RUNNING)).encode()
+            }
+            recoverSchedules(context)
+            val last = requireNotNull(api.schedule(cfg.id).first()?.last)
+            assertEquals(if (at == ticket.at) RunStatus.UNKNOWN else RunStatus.MISSED, last.status)
+            assertEquals(ticket.at, last.occurrence)
+            assertFalse(api.admit(ticket))
+        }
+    }
+
     @Test fun exactAlarmReachesServiceAndUsesLatestUnselectedDevice() = runBlocking {
         DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { udp ->
             api.setEnabled(true)

@@ -363,6 +363,8 @@ class RotationInteractionTest {
             ui.waitUntil(8000) { clickFile() }
             ui.waitUntil(8000) { editor.privateKeyUri.isNotEmpty() }
             assertEquals(editor.privateKeyUri, WakeAuthenticator(context).getPrivateKeyUri(first.id))
+            val saved = runBlocking { db.devices.first().single { it.id == first.id }.config }
+            assertEquals(first.sshAuthMethod or WakeConfig.SSH_AUTH_KEY, saved.sshAuthMethod)
             assertNull(WakeAuthenticator(context).getPrivateKeyUri(second.id))
             assertNotSame(before, ui.activity)
         } finally {

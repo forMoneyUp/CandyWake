@@ -137,6 +137,32 @@ class SshEndToEndTest {
         assertEquals(password, store.getPassword(config.id))
     }
 
+    @Test fun bothPasswordlessKeysAreDeferredInHistoryOrderAcrossEndpoints() = runBlocking {
+        val app = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val auth = WakeAuthenticator(app)
+        val store = ltd.aibit.candywake.security.SshCredentialStore(app)
+        val c = config.copy(sshAuthMethod = 6)
+        val other = c.copy(routerHost = "localhost")
+        store.recordMethod(c.id, store.preferenceKey(other), null, WakeConfig.SSH_AUTH_KEY)
+        val client = OpenWrtSshClient(app)
+        val round = WakeAuthenticator.RoundSecrets()
+        try {
+            for (endpoint in listOf(c, other)) {
+                val failed = auth.tryCredentials(endpoint, client = client, round = round, useHistory = true) { pass, bytes ->
+                    assertNull(pass)
+                    assertNull(bytes)
+                    assertEquals(if (endpoint == c) listOf(4, 2) else listOf(2, 4), client.extraKeys.map { it.source })
+                    assertTrue(client.extraKeys.none { it.used })
+                    SshIssue.ConnectionFailed(SshPhase.CONNECT, "ConnectException")
+                }
+                assertTrue(failed is SshIssue.ConnectionFailed)
+                assertTrue(client.extraKeys.isEmpty())
+            }
+        } finally { round.close() }
+    }
+
     @Test fun fallbackAndTerminalOutcomes() = runBlocking {
         val isolated = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this

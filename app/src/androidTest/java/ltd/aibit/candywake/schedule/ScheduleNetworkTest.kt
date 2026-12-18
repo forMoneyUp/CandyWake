@@ -7,6 +7,7 @@ import ltd.aibit.candywake.model.WakeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -18,6 +19,18 @@ import java.net.InetAddress
 /** 验证定时唤醒不会把局域网目标误判到蜂窝默认网络。 */
 @RunWith(AndroidJUnit4::class)
 class ScheduleNetworkTest {
+    @Test fun ulaAndLocalNamesDoNotTurnInternetNamesIntoLanOnlyEndpoints() {
+        for (literal in listOf("fd00::1", "fc00::1", "fe80::a", "192.168.0.1")) {
+            assertTrue(java.net.InetAddress.getByName(literal).isLocalSshAddress())
+        }
+        assertFalse(java.net.InetAddress.getByName("2001:db8::1").isLocalSshAddress())
+        assertFalse(java.net.InetAddress.getByName("::1").isLocalSshAddress())
+        assertTrue(localHostname("nas.LOCAL."))
+        assertTrue(localHostname("router.lan"))
+        assertFalse(localHostname("test.example.org"))
+        assertFalse(localHostname("2001:db8::3"))
+    }
+
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val manager get() = context.getSystemService(ConnectivityManager::class.java)
 

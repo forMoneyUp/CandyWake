@@ -137,7 +137,8 @@ internal data class ScheduleRecord(
 }
 
 internal fun Preferences.record(id: String): ScheduleRecord? = this[planKey(id)]?.let { encoded ->
-    val obj = JSONObject(encoded)
+    // A non-object is not a readable plan. Leave the original bytes for recovery.
+    val obj = try { JSONObject(encoded) } catch (_: org.json.JSONException) { return@let null }
     fun JSONArray.intSet() = buildSet { for (i in 0 until length()) add(getInt(i)) }
     val dates = obj.optJSONArray(FIELD_DATES)?.intSet()
         ?: setOfNotNull(obj.optInt(FIELD_DATE).takeIf { it != 0 })

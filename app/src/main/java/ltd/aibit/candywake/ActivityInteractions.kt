@@ -25,6 +25,28 @@ internal class ActivityInteractions(application: Application) : AndroidViewModel
     val dataStore = WakeConfigDataStore(context)
     val credentials = WakeAuthenticator(context)
     val repository = WakeConfigRepository(dataStore, credentials)
+
+    // Picker, wake and scan callbacks can persist one new factor without saving a form.
+    internal suspend fun saveCredential(id: String, password: String? = null, uri: String? = null): Int? {
+        require((password != null) != (uri != null))
+        if (id.isBlank() || (password ?: uri).isNullOrBlank()) return null
+        val method = if (uri != null) WakeConfig.SSH_AUTH_KEY else WakeConfig.SSH_AUTH_PASSWORD
+        if (uri != null) credentials.retainTemporaryPrivateKeyUri(uri)
+        var pending = false
+        return try {
+            withContext(NonCancellable + Dispatchers.IO) {
+                val change = requireNotNull(credentials.prepareEdit(id, password, null, uri))
+                dataStore.saveCredential(id, method, change)
+            }?.also { if (password != null) credentials.credentialsChanged() }
+        } catch (error: Exception) {
+            ltd.aibit.candywake.util.rethrowCancellation(error)
+            pending = error is WakeConfigDataStore.CredentialCommitException
+            null
+        } finally {
+            if (uri != null) credentials.releaseTemporaryPrivateKeyUri(uri, pending)
+        }
+    }
+
     val executor by lazy { WakeExecutor(context, dataStore, credentials) }
     val auth = AuthenticationController()
     val schedules by lazy { WakeSchedules(context) }
