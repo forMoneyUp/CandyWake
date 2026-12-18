@@ -91,6 +91,52 @@ class SshEndToEndTest {
         assertTrue(routes.reviewed(multi, "WIFI"))
     }
 
+    @Test fun reviewIsScopedAndBatchReadNeverGrantsTrustToAnotherPort() {
+        val app = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val client = OpenWrtSshClient(app)
+        val aliases = mutableListOf("localhost", "example.invalid")
+        val multi = config.copy(alternateHosts = aliases)
+        val routes = SshRoutes(app)
+        routes.markReviewed(multi, "WIFI")
+        assertTrue(routes.alreadyReviewed(multi))
+        assertFalse(routes.alreadyReviewed(multi.copy(sshUsername = "new-user")))
+        assertFalse(routes.alreadyReviewed(multi.copy(id = "other")))
+        assertTrue(SshRoutes(app).reviewed(multi))
+        assertEquals(aliases, client.untrusted(multi))
+        val otherPort = multi.copy(sshPort = multi.sshPort - 1)
+        assertFalse(routes.alreadyReviewed(otherPort))
+        assertEquals(listOf(config.routerHost) + aliases, client.untrusted(otherPort))
+        aliases[0] = "changed.invalid"
+        assertFalse(routes.alreadyReviewed(multi))
+        routes.forget(multi.id)
+        assertFalse(SshRoutes(app).reviewed(multi.copy(alternateHosts = listOf("localhost", "example.invalid"))))
+        assertTrue(client.untrusted(config).isEmpty())
+    }
+
+    @Test fun unchangedOrStaleHintCannotRewriteTheCredentialFile() {
+        val app = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val store = ltd.aibit.candywake.security.SshCredentialStore(app)
+        assertTrue(store.savePassword(config.id, password))
+        val revision = store.snapshot().getProperty("revision." + config.id)
+        val key = store.preferenceKey(config)
+        store.recordMethod(config.id, key, revision, WakeConfig.SSH_AUTH_PASSWORD)
+        val file = File(dir, "wol4_ssh_credentials.properties")
+        val inode = android.system.Os.stat(file.path).st_ino
+        store.recordMethod(config.id, key, revision, WakeConfig.SSH_AUTH_PASSWORD)
+        store.recordMethod(config.id, key, "expired", WakeConfig.SSH_AUTH_KEY)
+        store.pruneMethods(config.id, config)
+        assertEquals(inode, android.system.Os.stat(file.path).st_ino)
+        assertEquals(password, store.getPassword(config.id))
+        assertEquals("1", store.snapshot().getProperty(key))
+        store.pruneMethods(config.id, config.copy(sshPort = config.sshPort - 1))
+        assertFalse(store.snapshot().containsKey(key))
+        assertEquals(password, store.getPassword(config.id))
+    }
+
     @Test fun fallbackAndTerminalOutcomes() = runBlocking {
         val isolated = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this

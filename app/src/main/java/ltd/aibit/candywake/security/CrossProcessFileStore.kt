@@ -62,10 +62,15 @@ internal class CrossProcessFileStore(
 
     fun read(): Properties = withLock { readLocked() }
 
-    fun update(block: (Properties) -> Unit) = withLock {
+    fun update(block: (Properties) -> Unit) = updateIfChanged {
+        block(it)
+        true
+    }
+
+    // Check and commit within the same OS lock. Unchanged values need no fsync or rename.
+    fun updateIfChanged(block: (Properties) -> Boolean) = withLock {
         val values = readLocked()
-        block(values)
-        writeLocked(values)
+        if (block(values)) writeLocked(values)
     }
 
     /**

@@ -79,6 +79,12 @@ internal class FileHostKeyRepository(private val file: File) : HostKeyRepository
         return HostKeyRepository.CHANGED
     }
 
+    // One locked disk snapshot for the list only. Each real handshake still calls check().
+    fun missing(hosts: List<String>, qualify: (String) -> String): List<String> = locked {
+        val repository = load()
+        hosts.filter { repository.entries(qualify(it), null).isNullOrEmpty() }
+    }
+
     override fun check(host: String, key: ByteArray): Int = locked { load().verifyEndpoint(host, key) }
     override fun getKnownHostsRepositoryID(): String = file.absolutePath
     override fun getHostKey(): Array<HostKey>? = locked { load().hostKey }

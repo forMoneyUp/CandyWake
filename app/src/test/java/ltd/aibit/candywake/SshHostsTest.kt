@@ -16,6 +16,22 @@ class SshHostsTest {
         assertTrue(lan.key != lan.copy(vpn = true).key)
     }
 
+    @Test fun sortedFastPathMatchesStableFilteringIncludingUnroutableLast() {
+        val hosts = listOf("a", "b", "c")
+        val ranks = listOf(-2, 0, 1, 2, 3, 4)
+        for (a in ranks) for (b in ranks) for (c in ranks) {
+            val scores = hosts.zip(listOf(a, b, c)).toMap()
+            val route = SshRoute(Link.CELLULAR, false, scores)
+            for (last in listOf(null, "removed") + hosts) {
+                val expected = hosts.filterNot { scores[it] == -2 }.sortedBy { if (it == last) -1 else scores[it] }
+                assertEquals(expected, route.ordered(hosts, last))
+            }
+        }
+        assertSame(hosts, SshRoute(Link.OTHER, true, emptyMap()).ordered(hosts, hosts.first()))
+        assertEquals(emptyList<String>(), WakeConfig(routerHost = "  ").hosts())
+        assertEquals(listOf("[::1]"), WakeConfig(routerHost = " [::1] ").hosts())
+    }
+
     @Test fun preserveOrderAndIdentity() {
         assertEquals(listOf("NAS.local","[::1]","10.0.0.1"), sshHosts(listOf(
             " NAS.local ", "", "nas.LOCAL", "[::1]", "0:0:0:0:0:0:0:1", "10.0.0.1")))

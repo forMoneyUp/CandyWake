@@ -80,16 +80,23 @@ data class WakeConfig(
 
 internal const val MAX_SSH_HOSTS = 5
 
-internal fun sshHosts(input: List<String>): List<String> =
-    input.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { host ->
+internal fun sshHosts(input: List<String>): List<String> {
+    val result = ArrayList<String>(input.size)
+    val seen = HashSet<String>(input.size)
+    for (value in input) {
+        val host = value.trim()
+        if (host.isEmpty()) continue
         // Preserve zone identifiers and the original spelling used by known_hosts.
         val raw = if (':' in host) host.removeSurrounding("[", "]") else host
         val address = raw.substringBefore('%')
-        if (':' in address && validSshHost(host)) {
+        val identity = if (':' in address && validSshHost(host)) {
             runCatching { InetAddress.getByName(address).hostAddress }.getOrNull()
                 ?.let { it + "%" + raw.substringAfter('%', "") } ?: raw
         } else raw.lowercase()
+        if (seen.add(identity)) result.add(host)
     }
+    return result
+}
 
 internal const val MAX_SSH_INPUT = 256
 
@@ -134,4 +141,10 @@ internal fun validSshHost(host: String): Boolean {
     return if (halves.size == 2) count < 8 else count == 8
 }
 
-internal fun WakeConfig.hosts() = sshHosts(listOf(routerHost) + alternateHosts)
+internal fun WakeConfig.hosts(): List<String> {
+    if (alternateHosts.isEmpty()) return listOfNotNull(routerHost.trim().takeIf { it.isNotEmpty() })
+    val input = ArrayList<String>(alternateHosts.size + 1)
+    input.add(routerHost)
+    input.addAll(alternateHosts)
+    return sshHosts(input)
+}

@@ -586,10 +586,11 @@ internal suspend fun ActivityInteractions.interactiveWake(
     val client = OpenWrtSshClient(context)
     fun invalid() = WakeExecutor.Result.Failed(context.getString(R.string.security_alert))
     if (executor.invalidConfigMessage(config) != null || client.validateConfig(config) != null) return invalid()
+    if (credentials.alreadyReviewed(config) && executor.hasLocalNetworkPermission()) return executor.execute(config)
     val hosts = config.hosts()
     val missing = withContext(Dispatchers.IO) {
         if (credentials.reviewed(config)) null else
-            try { client.untrusted(config) } catch (error: Exception) {
+            try { client.untrusted(config, hosts) } catch (error: Exception) {
                 rethrowCancellation(error)
                 null // The normal client still enforces host verification and reports repository failures.
             }

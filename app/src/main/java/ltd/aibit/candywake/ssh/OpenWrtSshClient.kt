@@ -774,12 +774,11 @@ class OpenWrtSshClient(
             }
         }
     }
-    internal fun untrusted(config: WakeConfig): List<String> {
+    internal fun untrusted(config: WakeConfig, hosts: List<String> = config.hosts()): List<String> {
         val repo = FileHostKeyRepository(getKnownHostsFile())
-        return config.hosts().filter { address ->
+        return repo.missing(hosts) { address ->
             val host = normalizeRouterHost(address)
-            val id = if (config.sshPort == 22) host else "[$host]:" + config.sshPort
-            repo.getHostKey(id, null).isNullOrEmpty()
+            if (config.sshPort == 22) host else "[$host]:" + config.sshPort
         }
     }
 

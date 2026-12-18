@@ -49,8 +49,26 @@ internal data class SshRoute(val link: Link, val vpn: Boolean, val ranks: Map<St
         return "v2-$key-$direct"
     }
 
-    fun ordered(hosts: List<String>, last: String?): List<String> =
-        hosts.filterNot { ranks[it] == UNROUTABLE }.sortedBy { if (it == last) -1 else ranks[it] ?: 3 }
+    fun ordered(hosts: List<String>, last: String?): List<String> {
+        fun priority(host: String): Int = when {
+            ranks[host] == UNROUTABLE -> UNROUTABLE
+            host == last -> -1
+            else -> ranks[host] ?: 3
+        }
+
+        // The common case already has the last usable endpoint first.
+        var previous = -1
+        for (host in hosts) {
+            val rank = priority(host)
+            if (rank < previous) {
+                val sorted = hosts.filterNotTo(ArrayList(hosts.size)) { ranks[it] == UNROUTABLE }
+                sorted.sortBy(::priority)
+                return sorted
+            }
+            previous = rank
+        }
+        return hosts
+    }
 }
 
 private fun LinkProperties.directlyReaches(ip: InetAddress): Boolean =
@@ -69,6 +87,9 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
         val link = sshLink(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
+        // Named endpoints stay unresolved until actually selected.
+        if (hosts.none { ':' in it || it.all { c -> c.isDigit() || c == '.' } })
+            return SshRoute(link, vpn, emptyMap())
         val props = cm.getLinkProperties(network) ?: return SshRoute(link, vpn, emptyMap())
         // A VPN's own LinkProperties only describes its tunnel. Transports can
         // be ambiguous during handover, so never infer the active SIM from a URL.
@@ -83,6 +104,8 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
                 else null
             }
         }
+        val routes = props.routes
+        val addresses = props.linkAddresses
         val ranks = mutableMapOf<String, Int>()
         for (host in hosts) {
             val raw = host.removeSurrounding("[", "]").substringBefore('%')
@@ -93,12 +116,12 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
                 ranks[host] = 0
                 continue
             }
-            val route = props.routes.asSequence().filter { it.matches(ip) }.maxByOrNull { it.destination.prefixLength }
+            val route = routes.asSequence().filter { it.matches(ip) }.maxByOrNull { it.destination.prefixLength }
             val v6 = ip is Inet6Address
-            val source = props.linkAddresses.any { (it.address is Inet6Address) == v6 }
+            val source = addresses.any { (it.address is Inet6Address) == v6 }
             // Never infer a split VPN's reachability from its tunnel routes alone.
             if (!vpn && link == Link.CELLULAR && v6 && !source && route == null &&
-                props.routes.isNotEmpty() && '%' !in host && !ip.isLinkLocalAddress) {
+                routes.isNotEmpty() && '%' !in host && !ip.isLinkLocalAddress) {
                 ranks[host] = UNROUTABLE
                 continue
             }
@@ -113,40 +136,57 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
 }
 
 internal class SshRoutes(private val app: Context) {
-    private val file = CrossProcessFileStore(app, "ssh_endpoint.properties")
+    private val file by lazy { CrossProcessFileStore(app, "ssh_endpoint.properties") }
     @Volatile private var writing: Job? = null
 
-    // A fixed-size scope also invalidates a hint when the last address is removed.
-    private fun prefix(config: WakeConfig): String {
-        val input = listOf(config.sshPort.toString(), config.sshUsername.trim()) + config.hosts()
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(input.joinToString("\u0000").encodeToByteArray())
+    // Keep only the last reviewed connection identity. Neither network preference
+    // nor trust is cached here. Copy the list so a mutable editor cannot change it.
+    private class Review(config: WakeConfig, val prefix: String) {
+        private val id = config.id
+        private val user = config.sshUsername
+        private val port = config.sshPort
+        private val first = config.routerHost
+        private val others = config.alternateHosts.toList()
+        fun matches(c: WakeConfig) = id == c.id && user == c.sshUsername && port == c.sshPort &&
+            first == c.routerHost && others == c.alternateHosts
+    }
+
+    @Volatile private var lastReview: Review? = null
+    fun alreadyReviewed(config: WakeConfig) = lastReview?.matches(config) == true
+
+    private fun prefix(config: WakeConfig, hosts: List<String>? = null): String {
+        lastReview?.let { if (it.matches(config)) return it.prefix }
+        val identity = buildString {
+            append(config.sshPort).append('\u0000').append(config.sshUsername.trim())
+            for (host in hosts ?: config.hosts()) append('\u0000').append(host)
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
         return config.id + "|" + kotlin.io.encoding.Base64.encode(digest) + "|"
     }
 
-    suspend fun last(config: WakeConfig, env: String): String? {
+    suspend fun last(config: WakeConfig, env: String, hosts: List<String>? = null): String? {
         writing?.join()
-        return try { file.read().getProperty(prefix(config) + env) } catch (_: IOException) { null }
+        return try { file.read().getProperty(prefix(config, hosts) + env) } catch (_: IOException) { null }
     }
 
     // Network preference is per transport. The one-time introduction is per
     // configuration and never authorizes a host. Each session still verifies its key.
-    @Volatile private var lastReview: String? = null
     fun reviewed(config: WakeConfig, env: String? = null): Boolean {
-        val key = prefix(config) + "checked-"
-        if (env == null && lastReview == key) return true
+        if (env == null && alreadyReviewed(config)) return true
+        val scope = prefix(config)
+        val key = scope + "checked-"
         return try {
             val values = file.read()
             if (env != null) values.containsKey(key + env)
-            else values.stringPropertyNames().any { it.startsWith(key) }.also { if (it) lastReview = key }
+            else values.stringPropertyNames().any { it.startsWith(key) }.also { if (it) lastReview = Review(config, scope) }
         } catch (_: IOException) { false }
     }
 
     fun markReviewed(config: WakeConfig, env: String) {
         try {
-            val key = prefix(config) + "checked-"
-            file.update { it.setProperty(key + env, "1") }
-            lastReview = key
+            val scope = prefix(config)
+            file.updateIfChanged { it.setProperty(scope + "checked-" + env, "1") != "1" }
+            lastReview = Review(config, scope)
         }
         catch (_: IOException) { /* Optional hint. Host verification is always mandatory. */ }
     }
@@ -155,7 +195,7 @@ internal class SshRoutes(private val app: Context) {
     // the existing process gate, including when the service has already stopped.
     fun remember(config: WakeConfig, env: String, address: String) {
         val key = prefix(config) + env
-        enqueue { file.update { it.setProperty(key, address) } }
+        enqueue { file.updateIfChanged { it.setProperty(key, address) != address } }
     }
 
     suspend fun awaitWrite() = writing?.join()
@@ -177,12 +217,10 @@ internal class SshRoutes(private val app: Context) {
 
     fun forget(id: String, keep: WakeConfig? = null) {
         lastReview = null
-        val valid = keep?.takeIf { it.alternateHosts.isNotEmpty() }?.let(::prefix)
+        val valid = keep?.takeIf { it.alternateHosts.isNotEmpty() }?.let { prefix(it) }
         fun stale(k: String) = k == id || (k.startsWith("$id|") && (valid == null || !k.startsWith(valid)))
         try {
-            if (file.read().stringPropertyNames().any(::stale)) file.update { data ->
-                data.stringPropertyNames().filter(::stale).forEach { data.remove(it) }
-            }
+            file.updateIfChanged { data -> data.keys.removeAll { it is String && stale(it) } }
         } catch (_: IOException) { /* Old prefixes cannot select a changed endpoint. */ }
     }
 }

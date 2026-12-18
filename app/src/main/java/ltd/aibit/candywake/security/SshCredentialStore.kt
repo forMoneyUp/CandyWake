@@ -69,9 +69,8 @@ class SshCredentialStore(
     internal fun snapshot(): Properties = files.read()
 
     internal fun preferenceKey(config: WakeConfig): String {
-        val identity = listOf(config.routerHost.trim(), config.sshPort, config.sshUsername.trim(), config.sshAuthMethod)
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(identity.joinToString("\u0000").encodeToByteArray())
+        val identity = "${config.routerHost.trim()}\u0000${config.sshPort}\u0000${config.sshUsername.trim()}\u0000${config.sshAuthMethod}"
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(identity.encodeToByteArray())
         return "auth.${config.id}." + Base64.encodeToString(digest, Base64.NO_WRAP)
     }
 
@@ -85,19 +84,19 @@ class SshCredentialStore(
     internal fun pruneMethods(id: String, keep: WakeConfig?) {
         val valid = keep?.hosts()?.map { preferenceKey(keep.copy(routerHost = it)) }.orEmpty()
         fun stale(key: String) = key.startsWith("auth.$id.") && key !in valid
-        if (keep != null && files.read().stringPropertyNames().none(::stale)) return
-        files.update { p ->
-            p.stringPropertyNames().filter(::stale).forEach { p.remove(it) }
-            if (keep == null) p.remove("revision.$id")
-            else p.setProperty("revision.$id", java.util.UUID.randomUUID().toString())
+        files.updateIfChanged { p ->
+            val removed = p.keys.removeAll { it is String && stale(it) }
+            if (keep == null) return@updateIfChanged p.remove("revision.$id") != null || removed
+            if (removed) p.setProperty("revision.$id", java.util.UUID.randomUUID().toString())
+            removed
         }
     }
 
     internal fun recordMethod(id: String, key: String, revision: String?, method: Int?) {
-        files.update { values ->
-            if (values.getProperty("revision.$id") == revision) {
-                if (method == null) values.remove(key) else values.setProperty(key, method.toString())
-            }
+        files.updateIfChanged { values ->
+            if (values.getProperty("revision.$id") != revision) return@updateIfChanged false
+            if (method == null) values.remove(key) != null
+            else values.setProperty(key, method.toString()) != method.toString()
         }
     }
 
@@ -112,9 +111,10 @@ class SshCredentialStore(
     }
 
     internal fun clearManualKey(deviceId: String) {
-        files.update {
-            if (it.remove("manual.$deviceId") != null) it.forgetMethods(deviceId)
-            it.remove("manual_iv.$deviceId")
+        files.updateIfChanged {
+            val removed = it.remove("manual.$deviceId") != null
+            if (removed) it.forgetMethods(deviceId)
+            it.remove("manual_iv.$deviceId") != null || removed
         }
     }
 
@@ -152,45 +152,53 @@ class SshCredentialStore(
     }
 
     fun getPassword(deviceId: String, onIssue: (SshIssue) -> Unit = {}): String? =
-        password(deviceId, null, onIssue)
-
-    internal fun password(deviceId: String, snapshot: Properties?, onIssue: (SshIssue) -> Unit): String? =
-        readSecret(deviceId, false, onIssue, snapshot)?.let { try { it.decodeToString() } finally { it.fill(0) } }
+        Reader().password(deviceId, onIssue)
 
     internal fun manualKey(deviceId: String, onIssue: (SshIssue) -> Unit): ByteArray? =
-        readSecret(deviceId, true, onIssue)
+        Reader().manualKey(deviceId, onIssue)
 
-    internal fun readSecret(deviceId: String, manual: Boolean, onIssue: (SshIssue) -> Unit,
-                            snapshot: Properties? = null): ByteArray? {
-        ensureThreadActive()
-        if (deviceId.isBlank()) return null
-        var phase = SshPhase.CREDENTIAL_READ
-        return try {
-            val values = snapshot ?: files.read()
-            val encryptedString = values.getProperty(if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId)
-            val ivString = values.getProperty(if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId)
-            if (encryptedString.isNullOrBlank() && ivString.isNullOrBlank()) return null
-            if (encryptedString.isNullOrBlank() || ivString.isNullOrBlank()) {
-                onIssue(SshIssue.CredentialFailure(phase, "IncompleteCredential", SshFailureReason.INVALID_DATA))
-                return null
+    // One authentication attempt may need both secrets. Only the non-exportable
+    // Keystore handle is reused, never the cipher, IV or decrypted credential.
+    internal inner class Reader(private val snapshot: Properties? = null) {
+        private val handle by lazy { getOrCreateSecretKey() }
+
+        fun password(deviceId: String, onIssue: (SshIssue) -> Unit): String? =
+            readSecret(deviceId, false, onIssue)?.let { try { it.decodeToString() } finally { it.fill(0) } }
+
+        fun manualKey(deviceId: String, onIssue: (SshIssue) -> Unit): ByteArray? =
+            readSecret(deviceId, true, onIssue)
+
+        private fun readSecret(deviceId: String, manual: Boolean, onIssue: (SshIssue) -> Unit): ByteArray? {
+            ensureThreadActive()
+            if (deviceId.isBlank()) return null
+            var phase = SshPhase.CREDENTIAL_READ
+            return try {
+                val values = snapshot ?: files.read()
+                val encryptedString = values.getProperty(if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId)
+                val ivString = values.getProperty(if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId)
+                if (encryptedString.isNullOrBlank() && ivString.isNullOrBlank()) return null
+                if (encryptedString.isNullOrBlank() || ivString.isNullOrBlank()) {
+                    onIssue(SshIssue.CredentialFailure(phase, "IncompleteCredential", SshFailureReason.INVALID_DATA))
+                    return null
+                }
+                phase = SshPhase.CREDENTIAL_DECRYPT
+                val secretKey = handle
+                val encrypted = Base64.decode(encryptedString, Base64.NO_WRAP)
+                val iv = Base64.decode(ivString, Base64.NO_WRAP)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+                if (manual) cipher.updateAAD("manual.$deviceId".encodeToByteArray())
+                val decrypted = cipher.doFinal(encrypted)
+                try { ensureThreadActive() } catch (error: Exception) {
+                    decrypted.fill(0)
+                    throw error
+                }
+                decrypted
+            } catch (error: Exception) {
+                rethrowCancellation(error)
+                onIssue(SshIssue.CredentialFailure(phase, sshExceptionType(error), sshFailureReason(error)))
+                null
             }
-            phase = SshPhase.CREDENTIAL_DECRYPT
-            val secretKey = getOrCreateSecretKey()
-            val encrypted = Base64.decode(encryptedString, Base64.NO_WRAP)
-            val iv = Base64.decode(ivString, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-            if (manual) cipher.updateAAD("manual.$deviceId".encodeToByteArray())
-            val decrypted = cipher.doFinal(encrypted)
-            try { ensureThreadActive() } catch (error: Exception) {
-                decrypted.fill(0)
-                throw error
-            }
-            decrypted
-        } catch (error: Exception) {
-            rethrowCancellation(error)
-            onIssue(SshIssue.CredentialFailure(phase, sshExceptionType(error), sshFailureReason(error)))
-            null
         }
     }
 
@@ -201,9 +209,10 @@ class SshCredentialStore(
     fun clearPassword(deviceId: String) {
         if (deviceId.isBlank()) return
 
-        files.update { values ->
-            if (values.remove(DEVICE_PASSWORD_PREFIX + deviceId) != null) values.forgetMethods(deviceId)
-            values.remove(DEVICE_IV_PREFIX + deviceId)
+        files.updateIfChanged { values ->
+            val removed = values.remove(DEVICE_PASSWORD_PREFIX + deviceId) != null
+            if (removed) values.forgetMethods(deviceId)
+            values.remove(DEVICE_IV_PREFIX + deviceId) != null || removed
         }
 
 

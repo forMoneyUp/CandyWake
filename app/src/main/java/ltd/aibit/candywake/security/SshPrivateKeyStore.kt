@@ -42,11 +42,13 @@ class SshPrivateKeyStore(
         if (deviceId.isNotBlank()) {
             val key = DEVICE_PRIVATE_KEY_URI_PREFIX + deviceId
             var previous: String? = null
-            files.update { values ->
+            files.updateIfChanged { values ->
                 previous = values.getProperty(key)
+                if (previous == uri.takeUnless { it.isBlank() }) return@updateIfChanged false
                 if (uri.isBlank()) values.remove(key) else values.setProperty(key, uri)
+                true
             }
-            releaseIfUnused(previous)
+            if (previous != uri) releaseIfUnused(previous)
             previous.orEmpty() != uri
         } else false
     }
