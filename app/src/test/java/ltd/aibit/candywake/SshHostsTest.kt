@@ -3,6 +3,7 @@ package ltd.aibit.candywake
 import ltd.aibit.candywake.model.*
 import org.junit.Assert.*
 import org.junit.Test
+import ltd.aibit.candywake.wake.*
 
 class SshHostsTest {
     @Test fun routePriorityIsStableAndLocalToNetwork() {
@@ -18,6 +19,37 @@ class SshHostsTest {
     @Test fun preserveOrderAndIdentity() {
         assertEquals(listOf("NAS.local","[::1]","10.0.0.1"), sshHosts(listOf(
             " NAS.local ", "", "nas.LOCAL", "[::1]", "0:0:0:0:0:0:0:1", "10.0.0.1")))
+    }
+
+    @Test fun strictLabelsEmbeddedIpv4AndScopedLiterals() {
+        val longest = List(4) { "a".repeat(if (it == 3) 61 else 63) }.joinToString(".")
+        listOf(longest, "$longest.", "nas", "x-y.local", "0.0.0.0", "255.255.255.255",
+            "[::ffff:192.0.2.1]", "2001:db8::192.0.2.1", "[fe80::1%en0.2]", "fe80::a%7",
+            "a:b:c:d:e:f:1:2", "::").forEach { assertTrue(it, validSshHost(it)) }
+        listOf(longest + "x", "a".repeat(64) + ".com", ".bad", "bad..", "a..b", "-a.com",
+            "a-.com", "host_x", "1.2.3", "256.0.0.1", "1.2.3.0001", "[1.2.3.4]", "a:1",
+            "1::2::3", "1:2:3:4:5:6:7:8::", "::ffff:1.2.3.256", "fe80::1%eth:0", "::%a%b",
+            "abc\n", "\thost", "host;id", "a".repeat(257)).forEach { assertFalse(it, validSshHost(it)) }
+        assertTrue(validSshInput("[fe80:"))
+        assertFalse(validSshInput("a".repeat(257)))
+        assertFalse(validSshInput("host\n"))
+    }
+
+    @Test fun cellularDoesNotTryUnconfirmedPrivateBeforeName() {
+        assertEquals(Link.OTHER, sshLink(true, false, true))
+        assertEquals(Link.WIFI, sshLink(true, false, false))
+        val hosts = listOf("private", "domain", "public", "ipv6")
+        for (vpn in listOf(false, true)) {
+            val ranks = hosts.filterNot { it == "domain" }.associateWith {
+                sshRank(Link.CELLULAR, vpn, it == "ipv6", it == "private", true, false, false)
+            }
+            val route = SshRoute(Link.CELLULAR, vpn, ranks)
+            assertEquals(listOf("ipv6", "public", "domain", "private"), route.ordered(hosts, null))
+            assertEquals("private", route.ordered(hosts, "private").first())
+        }
+        assertEquals(0, sshRank(Link.CELLULAR, true, false, true, true, true, false))
+        assertEquals(0, sshRank(Link.WIFI, false, false, true, true, true, true))
+        assertEquals(3, sshRank(Link.OTHER, false, false, true, true, true, true))
     }
 
     @Test fun validateWithoutDns() {

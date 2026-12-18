@@ -29,16 +29,15 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
     fun invalid() = WakeExecutor.Result.Failed(context.getString(R.string.security_alert))
     if (executor.invalidConfigMessage(config) != null || client.validateConfig(config) != null) return invalid()
     val hosts = config.hosts()
-    val env = context.sshRoute(hosts).key
     val missing = withContext(Dispatchers.IO) {
-        if (credentials.reviewed(config, env)) null else
+        if (credentials.reviewed(config)) null else
             try { client.untrusted(config) } catch (error: Exception) {
                 rethrowCancellation(error)
                 null // The normal client still enforces host verification and reports repository failures.
             }
     } ?: return executor.execute(config)
     if (missing.isEmpty()) {
-        withContext(Dispatchers.IO) { credentials.markReviewed(config, env) }
+        withContext(Dispatchers.IO) { credentials.markReviewed(config, context.sshRoute(emptyList()).key) }
         return executor.execute(config)
     }
     val allowed = (hosts - missing.toSet()).toMutableSet()
@@ -100,7 +99,7 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
         if (!matchesDevice(config)) return invalid()
         inspect((batch?.selected ?: found.keys).toList(), true)
     }
-    if (!denied) withContext(Dispatchers.IO) { credentials.markReviewed(config, env) }
+    if (!denied && (found.isNotEmpty() || allowed.isNotEmpty())) withContext(Dispatchers.IO) { credentials.markReviewed(config, context.sshRoute(emptyList()).key) }
     if (allowed.isEmpty()) {
         val details = failures.entries.joinToString("\n") { (address, issue) ->
             "$address · " + context.sshIssueMessage(issue)

@@ -89,7 +89,7 @@ object SecurityUtils {
     fun isValidHost(host: String): Boolean {
         val value = host.trim()
         return value.isNotBlank() &&
-                value.length <= 255 &&
+                value.length <= MAX_SSH_INPUT &&
                 HOST_ALLOWED_REGEX.matches(value)
     }
 

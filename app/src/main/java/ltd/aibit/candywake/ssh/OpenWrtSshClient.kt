@@ -115,6 +115,9 @@ class OpenWrtSshClient(
     private val boundNetwork: Network? = null
 ) {
 
+    // Only shorten the TCP wait when alternatives exist. The SSH handshake,
+    // authentication and command keep their own original budgets.
+    internal var hasAlternatives = false
     internal var extraKeys: List<SessionKey> = emptyList()
 
     private fun redact(text: String, password: String?, key: ByteArray?) =
@@ -656,9 +659,10 @@ class OpenWrtSshClient(
         suspendCancellableCoroutine { result ->
             val connecting = java.util.concurrent.atomic.AtomicReference<Socket>()
             result.invokeOnCancellation { runCatching { connecting.get()?.close() } }
-            setSocketFactory(NetworkBoundSocketFactory(boundNetwork, timeout) { socket ->
+            val tcpTimeout = if (hasAlternatives) minOf(timeout, CONNECT_TIMEOUT_MS / 2) else timeout
+            setSocketFactory(NetworkBoundSocketFactory(boundNetwork, tcpTimeout) { socket ->
                 connecting.set(socket)
-                if (!result.isActive) socket.close()
+                if (!result.isActive) throw kotlinx.coroutines.CancellationException()
             })
             try {
                 connect(timeout)
@@ -965,10 +969,9 @@ internal class NetworkBoundSocketFactory(
                 socket.connect(InetSocketAddress(address, port), timeout)
                 return socket
             } catch (error: Exception) {
-                val closed = socket.isClosed
                 runCatching { socket.close() }
                 rethrowCancellation(error)
-                if (closed || error !is java.io.IOException || index == addresses.lastIndex) throw error
+                if (error !is java.io.IOException || index == addresses.lastIndex) throw error
             }
         }
         throw UnknownHostException(host)

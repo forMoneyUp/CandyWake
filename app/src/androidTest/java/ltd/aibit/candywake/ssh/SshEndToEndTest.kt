@@ -84,6 +84,9 @@ class SshEndToEndTest {
         val routes = SshRoutes(isolated)
         routes.markReviewed(multi, "WIFI")
         assertFalse(routes.reviewed(multi, "CELLULAR"))
+        assertTrue(routes.reviewed(multi))
+        assertFalse(routes.reviewed(multi.copy(sshPort = 23)))
+        assertFalse(routes.reviewed(multi.copy(alternateHosts = listOf("new.example"))))
         assertFalse(routes.reviewed(multi.copy(sshPort = 23), "WIFI"))
         assertTrue(routes.reviewed(multi, "WIFI"))
     }

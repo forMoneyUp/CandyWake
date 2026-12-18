@@ -238,7 +238,7 @@ class WakeExecutor(
                 failures?.put(endpoint.routerHost, SshIssue.LocalNetworkPermissionDenied)
                 return@tryHosts SshIssue.LocalNetworkPermissionDenied
             }
-            val client = OpenWrtSshClient(appContext, network)
+            val client = OpenWrtSshClient(appContext, network).apply { hasAlternatives = failures != null }
             val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client) { password, key ->
                 val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
                     else client.wakeWithPrivateKey(endpoint, key, beforeSend)

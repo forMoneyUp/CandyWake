@@ -36,7 +36,7 @@ class WakeAuthenticator(
 
     private val routes by lazy { SshRoutes(appContext) }
     internal fun forgetEndpoint(id: String, keep: WakeConfig? = null) = routes.forget(id, keep)
-    internal fun reviewed(config: WakeConfig, env: String) = routes.reviewed(config, env)
+    internal fun reviewed(config: WakeConfig, env: String? = null) = routes.reviewed(config, env)
     internal fun markReviewed(config: WakeConfig, env: String) = routes.markReviewed(config, env)
 
     internal suspend fun rememberEndpoint(config: WakeConfig, address: String) {
@@ -52,7 +52,8 @@ class WakeAuthenticator(
     ): SshIssue? {
         if (config.alternateHosts.isEmpty()) return attempt(config)
         val hosts = config.hosts()
-        if (hosts.size !in 1..MAX_SSH_HOSTS || !hosts.all(::validSshHost))
+        if (config.alternateHosts.size >= MAX_SSH_HOSTS || hosts.isEmpty() || !hosts.all(::validSshHost) ||
+            !validSshHost(config.routerHost) || !config.alternateHosts.all(::validSshHost))
             return SshIssue.InvalidConfig(SshConfigError.HOST)
         val env = appContext.sshRoute(hosts)
         val last = routes.last(config, env.key)
@@ -78,7 +79,8 @@ class WakeAuthenticator(
             }
         }
         if (needsPermission) return SshIssue.LocalNetworkPermissionDenied
-        return untrusted ?: lastIssue ?: SshIssue.InvalidConfig(SshConfigError.HOST)
+        return untrusted ?: lastIssue ?: if (allowed?.isEmpty() == true) SshIssue.InvalidConfig(SshConfigError.HOST)
+            else SshIssue.ConnectionFailed(SshPhase.CONNECT, "NoRouteToHostException")
     }
 
     private val credentialStore by lazy { SshCredentialStore(appContext) }

@@ -15,11 +15,33 @@ import java.net.InetAddress
 
 internal enum class Link { WIFI, ETHERNET, CELLULAR, OTHER }
 
+internal fun sshLink(wifi: Boolean, ethernet: Boolean, cellular: Boolean): Link = when {
+    cellular && (wifi || ethernet) -> Link.OTHER // ambiguous during handoff or a multi-transport VPN
+    wifi -> Link.WIFI
+    ethernet -> Link.ETHERNET
+    cellular -> Link.CELLULAR
+    else -> Link.OTHER
+}
+
+private const val UNROUTABLE = -2
+
+// Rank 3 is also the default for unresolved names. Equal ranks retain input order.
+internal fun sshRank(link: Link, vpn: Boolean, v6: Boolean, local: Boolean, routed: Boolean,
+                     specific: Boolean, direct: Boolean): Int = when {
+    vpn && specific && routed -> 0
+    link == Link.OTHER -> 3
+    link != Link.CELLULAR && direct && routed -> 0
+    local && !specific -> if (link == Link.CELLULAR) 4 else 3
+    !routed -> 3
+    v6 -> 1
+    else -> 2
+}
+
 internal data class SshRoute(val link: Link, val vpn: Boolean, val ranks: Map<String, Int>) {
     val key get() = link.name + if (vpn) "-vpn" else ""
 
     fun ordered(hosts: List<String>, last: String?): List<String> =
-        hosts.sortedBy { if (it == last) -1 else ranks[it] ?: 3 }
+        hosts.filterNot { ranks[it] == UNROUTABLE }.sortedBy { if (it == last) -1 else ranks[it] ?: 3 }
 }
 
 // Inspect only the active network and numeric literals. A default route alone
@@ -30,13 +52,10 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
     return try {
         val network = cm.activeNetwork ?: return unknown
         val caps = cm.getNetworkCapabilities(network) ?: return unknown
-        val link = when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> Link.WIFI
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> Link.ETHERNET
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> Link.CELLULAR
-            else -> Link.OTHER
-        }
         val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        val link = sshLink(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
         val props = cm.getLinkProperties(network) ?: return SshRoute(link, vpn, emptyMap())
         val ranks = mutableMapOf<String, Int>()
         for (host in hosts) {
@@ -44,19 +63,20 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
             if (':' !in raw && !raw.all { it.isDigit() || it == '.' }) continue
             val ip = try { InetAddress.getByName(raw) } catch (_: java.net.UnknownHostException) { continue }
             if (ip.isLoopbackAddress || ip.isAnyLocalAddress) continue
-            val route = props.routes.filter { it.matches(ip) }.maxByOrNull { it.destination.prefixLength } ?: continue
-            val specific = route.destination.prefixLength > 0
+            val route = props.routes.asSequence().filter { it.matches(ip) }.maxByOrNull { it.destination.prefixLength }
             val v6 = ip is Inet6Address
-            if (props.linkAddresses.none { (it.address is Inet6Address) == v6 }) continue
-            ranks[host] = when {
-                vpn -> if (specific) 0 else 3
-                link == Link.OTHER -> 3
-                link != Link.CELLULAR && specific && !route.hasGateway() -> 0
-                !specific && (ip.isLinkLocalAddress || ip.isSiteLocalAddress) -> 3
-                v6 -> 1
-                link != Link.CELLULAR -> 2
-                else -> 3
+            val source = props.linkAddresses.any { (it.address is Inet6Address) == v6 }
+            // Never infer a split VPN's reachability from its tunnel routes alone.
+            if (!vpn && link == Link.CELLULAR && v6 && !source && route == null &&
+                props.routes.isNotEmpty() && '%' !in host && !ip.isLinkLocalAddress) {
+                ranks[host] = UNROUTABLE
+                continue
             }
+            val specific = route != null && route.destination.prefixLength > 0
+            val local = ip.isLinkLocalAddress || ip.isSiteLocalAddress ||
+                (v6 && (ip.address[0].toInt() and 0xfe) == 0xfc)
+            ranks[host] = sshRank(link, vpn, v6, local, source && route != null,
+                specific, specific && !route!!.hasGateway())
         }
         SshRoute(link, vpn, ranks)
     } catch (_: SecurityException) { unknown }
@@ -79,12 +99,25 @@ internal class SshRoutes(private val app: Context) {
         return try { file.read().getProperty(prefix(config) + env) } catch (_: IOException) { null }
     }
 
-    fun reviewed(config: WakeConfig, env: String): Boolean = try {
-        file.read().containsKey(prefix(config) + "checked-" + env)
-    } catch (_: IOException) { false }
+    // Network preference is per transport. The one-time introduction is per
+    // configuration and never authorizes a host. Each session still verifies its key.
+    @Volatile private var lastReview: String? = null
+    fun reviewed(config: WakeConfig, env: String? = null): Boolean {
+        val key = prefix(config) + "checked-"
+        if (env == null && lastReview == key) return true
+        return try {
+            val values = file.read()
+            if (env != null) values.containsKey(key + env)
+            else values.stringPropertyNames().any { it.startsWith(key) }.also { if (it) lastReview = key }
+        } catch (_: IOException) { false }
+    }
 
     fun markReviewed(config: WakeConfig, env: String) {
-        try { file.update { it.setProperty(prefix(config) + "checked-" + env, "1") } }
+        try {
+            val key = prefix(config) + "checked-"
+            file.update { it.setProperty(key + env, "1") }
+            lastReview = key
+        }
         catch (_: IOException) { /* Optional hint. Host verification is always mandatory. */ }
     }
 
@@ -105,6 +138,7 @@ internal class SshRoutes(private val app: Context) {
     }
 
     fun forget(id: String, keep: WakeConfig? = null) {
+        lastReview = null
         val valid = keep?.takeIf { it.alternateHosts.isNotEmpty() }?.let(::prefix)
         fun stale(k: String) = k == id || (k.startsWith("$id|") && (valid == null || !k.startsWith(valid)))
         try {
