@@ -243,10 +243,9 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                     null -> { resetBatchState(); return@launch }
 
                     is WakeExecutor.Result.NeedLocalNetworkPermission -> {
-                        requestPermission {
-
-                            continueBatch()
-                        }
+                        if (config.wolMode == WakeConfig.WOL_MODE_SSH && config.alternateHosts.isNotEmpty()) {
+                            handleWakeResultAfterAuth(config, WakeOrigin.BATCH, result)
+                        } else requestPermission { continueBatch() }
                         return@launch
                     }
 

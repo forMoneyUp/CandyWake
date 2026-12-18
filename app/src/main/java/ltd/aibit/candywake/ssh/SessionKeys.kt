@@ -9,7 +9,8 @@ import ltd.aibit.candywake.util.rethrowCancellation
  * after the server offers publickey. Don't open the second file while the first
  * identity is still being tried. Never share an identity across connections.
  */
-internal class SessionKey(private val read: () -> ByteArray?) : Identity {
+internal class SessionKey(internal val offered: MutableList<ByteArray>, private val read: () -> ByteArray?) : Identity {
+    private var duplicate = false
     private var material: ByteArray? = null
     private var delegate: Identity? = null
     var issue: SshIssue? = null
@@ -17,7 +18,7 @@ internal class SessionKey(private val read: () -> ByteArray?) : Identity {
     val used get() = material != null
 
     private fun load(): Identity? {
-        if (issue != null) return null
+        if (issue != null || duplicate) return null
         delegate?.let { return it }
         var phase = SshPhase.PRIVATE_KEY_READ
         return try {
@@ -30,7 +31,17 @@ internal class SessionKey(private val read: () -> ByteArray?) : Identity {
             phase = SshPhase.PRIVATE_KEY
             val js = JSch()
             js.addIdentity(name, data, null, null)
-            js.identityRepository.identities.firstElement().also { delegate = it }
+            val identity = js.identityRepository.identities.firstElement()
+            val blob = identity.publicKeyBlob
+            if (blob != null) {
+                if (offered.any { it.contentEquals(blob) }) {
+                    duplicate = true
+                    identity.clear()
+                    return null
+                }
+                offered.add(blob)
+            }
+            identity.also { delegate = it }
         } catch (failure: Exception) {
             rethrowCancellation(failure)
             issue = classifySshFailure(failure, phase, SshAuthMethod.PRIVATE_KEY)

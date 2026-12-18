@@ -223,6 +223,47 @@ internal class DiagnosticRun(
 }
 
 @Composable
+private fun ProbeStatus(probe: HostProbe) {
+    val issue = probe.issue
+    val direct = ':' in probe.host || probe.host.all { it.isDigit() || it == '.' }
+    val dnsFailed = issue is SshIssue.ConnectionFailed && issue.exceptionType == "UnknownHostException"
+    val notStarted = issue is SshIssue.MissingCredential || issue is SshIssue.InvalidConfig ||
+        issue is SshIssue.PrivateKeyFailure || issue is SshIssue.CredentialFailure ||
+        issue == SshIssue.LocalNetworkPermissionDenied
+    val afterLogin = issue == null || issue is SshIssue.ReadLimitExceeded ||
+        issue is SshIssue.CommandFailed || issue is SshIssue.CommandResultUnknown ||
+        (issue is SshIssue.Timeout && issue.phase in listOf(SshPhase.CHANNEL, SshPhase.SCAN))
+    val verified = afterLogin || issue is SshIssue.AuthenticationFailed
+    val reached = verified || issue is SshIssue.HostKey
+    val dns = when {
+        direct -> R.string.diag_literal
+        dnsFailed -> R.string.diag_failed
+        reached -> R.string.diag_passed
+        notStarted -> R.string.diag_pending
+        else -> R.string.diag_unknown
+    }
+    val network = when {
+        reached -> R.string.diag_passed
+        notStarted || dnsFailed -> R.string.diag_pending
+        issue is SshIssue.ConnectionFailed -> R.string.diag_failed
+        else -> R.string.diag_unknown
+    }
+    val fingerprint = when {
+        verified -> R.string.diag_passed
+        issue is SshIssue.HostKeyChanged -> R.string.diag_failed
+        issue is SshIssue.HostKeyUnknown -> R.string.diag_unknown
+        else -> R.string.diag_pending
+    }
+    val auth = when {
+        afterLogin -> R.string.diag_passed
+        issue is SshIssue.AuthenticationFailed -> R.string.diag_failed
+        else -> R.string.diag_pending
+    }
+    Text(stringResource(R.string.diag_host_stages, stringResource(dns), stringResource(network),
+        stringResource(fingerprint), stringResource(auth)), style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
 internal fun DeviceDiagnosticDialog(run: DiagnosticRun, onClose: () -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
     val config = run.config
@@ -265,6 +306,7 @@ internal fun DeviceDiagnosticDialog(run: DiagnosticRun, onClose: () -> Unit, onE
                 run.selected?.let { results.getOrNull(it) }?.let { finding ->
                     for (probe in finding.probes) {
                         Text(probe.host, style = MaterialTheme.typography.titleSmall)
+                        ProbeStatus(probe)
                         val problem = probe.issue
                         val message = when {
                             problem is SshIssue.ConnectionFailed && problem.exceptionType == "UnknownHostException" ->

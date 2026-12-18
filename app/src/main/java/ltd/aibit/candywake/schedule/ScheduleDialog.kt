@@ -307,7 +307,10 @@ private fun ScheduleEditor(device: WakeConfig, stored: DeviceSchedule?, api: Wak
                     val missing by produceState(false, device) {
                         value = withContext(Dispatchers.IO) {
                             try { OpenWrtSshClient(context).untrusted(device).isNotEmpty() }
-                            catch (_: java.io.IOException) { true }
+                            catch (error: Exception) {
+                                ltd.aibit.candywake.util.rethrowCancellation(error)
+                                true
+                            }
                         }
                     }
                     if (missing) Text(stringResource(R.string.verify_before_schedule),

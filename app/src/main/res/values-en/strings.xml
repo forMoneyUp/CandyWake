@@ -414,6 +414,8 @@
     <string name="key_import_short">Import</string>
     <string name="remove_manual">Remove entered key?</string>
     <string name="manual_key_error">Cannot read or verify the key. Check the unencrypted private key or its Base64 body.</string>
+    <string name="diag_literal">literal IP</string>
+    <string name="diag_host_stages">DNS %1$s · Network %2$s · Host key %3$s · Authentication %4$s</string>
     <string name="diag_hosts">%1$d/%2$d ready</string>
     <string name="diag_dns">DNS lookup failed</string>
     <string name="diag_authenticated">Connected and authenticated</string>

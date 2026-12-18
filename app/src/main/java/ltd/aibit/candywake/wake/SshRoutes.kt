@@ -64,11 +64,15 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
 
 internal class SshRoutes(private val app: Context) {
     private val file = CrossProcessFileStore(app, "ssh_endpoint.properties")
-    private var writing: Job? = null
+    @Volatile private var writing: Job? = null
 
-    // Host names cannot contain '|'. Scope hints to the exact connection settings.
-    private fun prefix(config: WakeConfig) = config.id + "|" + config.sshPort + "|" +
-        config.sshUsername.trim().hashCode() + "|" + config.hosts().joinToString("|") + "|"
+    // A fixed-size scope also invalidates a hint when the last address is removed.
+    private fun prefix(config: WakeConfig): String {
+        val input = listOf(config.sshPort.toString(), config.sshUsername.trim()) + config.hosts()
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(input.joinToString("\u0000").encodeToByteArray())
+        return config.id + "|" + kotlin.io.encoding.Base64.encode(digest) + "|"
+    }
 
     suspend fun last(config: WakeConfig, env: String): String? {
         writing?.join()

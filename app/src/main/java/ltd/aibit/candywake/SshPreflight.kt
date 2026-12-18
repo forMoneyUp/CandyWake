@@ -3,6 +3,7 @@ package ltd.aibit.candywake
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import ltd.aibit.candywake.model.*
+import ltd.aibit.candywake.util.rethrowCancellation
 import ltd.aibit.candywake.ssh.*
 import ltd.aibit.candywake.wake.*
 
@@ -15,7 +16,8 @@ private suspend fun AuthenticationController.ask(build: (AuthContinuation) -> Au
 }
 
 internal suspend fun ActivityInteractions.matchesDevice(config: WakeConfig): Boolean {
-    val saved = dataStore.devices.first().firstOrNull { it.id == config.id }?.config ?: return false
+    val records = try { dataStore.devices.first() } catch (_: java.io.IOException) { return false }
+    val saved = records.firstOrNull { it.id == config.id }?.config ?: return false
     return saved.copy(lastUsedTime = config.lastUsedTime) == config
 }
 
@@ -30,7 +32,10 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
     val env = context.sshRoute(hosts).key
     val missing = withContext(Dispatchers.IO) {
         if (credentials.reviewed(config, env)) null else
-            try { client.untrusted(config) } catch (_: java.io.IOException) { null }
+            try { client.untrusted(config) } catch (error: Exception) {
+                rethrowCancellation(error)
+                null // The normal client still enforces host verification and reports repository failures.
+            }
     } ?: return executor.execute(config)
     if (missing.isEmpty()) {
         withContext(Dispatchers.IO) { credentials.markReviewed(config, env) }
@@ -52,13 +57,18 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
             if (left <= 0) { failures[address] = SshIssue.Timeout(SshPhase.CONNECT); break }
             val timeout = (left / (targets.size - index)).coerceIn(1, OpenWrtSshClient.CONNECT_TIMEOUT_MS.toLong())
             val single = config.copy(routerHost = address, alternateHosts = emptyList())
-            val issue = client.inspectHostKey(single, timeout.toInt(), if (confirm) found.getValue(address) else null)
+            var issue: SshIssue? = null
+            val finished = withTimeoutOrNull(timeout) {
+                issue = client.inspectHostKey(single, timeout.toInt(), if (confirm) found.getValue(address) else null)
+                true
+            }
+            val checked = if (finished == true) issue else SshIssue.Timeout(SshPhase.CONNECT)
             when {
-                issue == null -> allowed += address
-                !confirm && issue is SshIssue.HostKeyUnknown && issue.fingerprint?.startsWith("SHA256:") == true ->
-                    found[address] = issue.fingerprint
-                issue is SshIssue.HostKeyChanged && !confirm -> allowed += address // regular separate warning
-                else -> failures[address] = issue
+                checked == null -> allowed += address
+                !confirm && checked is SshIssue.HostKeyUnknown && checked.fingerprint?.startsWith("SHA256:") == true ->
+                    found[address] = checked.fingerprint
+                checked is SshIssue.HostKeyChanged && !confirm -> allowed += address // regular separate warning
+                else -> failures[address] = checked
             }
         }
     }

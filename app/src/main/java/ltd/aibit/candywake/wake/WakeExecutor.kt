@@ -234,8 +234,10 @@ class WakeExecutor(
         var untrusted: Result.SshProblem? = null
         val problem = authenticator.tryHosts(config, remember = true, allowed = allowed) { endpoint ->
             current = endpoint
-            if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim()))
+            if (sshNeedsLocalNetworkPermission(endpoint.routerHost.trim())) {
+                failures?.put(endpoint.routerHost, SshIssue.LocalNetworkPermissionDenied)
                 return@tryHosts SshIssue.LocalNetworkPermissionDenied
+            }
             val client = OpenWrtSshClient(appContext, network)
             val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client) { password, key ->
                 val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
@@ -255,7 +257,9 @@ class WakeExecutor(
         return when (problem) {
             null -> checkNotNull(outcome)
             SshIssue.LocalNetworkPermissionDenied -> Result.NeedLocalNetworkPermission {
-                withContext(Dispatchers.IO) { executeSsh(config, network, beforeSend, passwordOverride, allowed) }
+                // Resume only endpoints not yet attempted. Earlier failures must not be replayed.
+                val pending = failures?.filterValues { it === SshIssue.LocalNetworkPermissionDenied }?.keys
+                withContext(Dispatchers.IO) { executeSsh(config, network, beforeSend, passwordOverride, pending) }
             }
             // Missing credentials are detected before connecting. Resume the whole route.
             is SshIssue.MissingCredential -> Result.SshProblem(problem, endpoint = config)

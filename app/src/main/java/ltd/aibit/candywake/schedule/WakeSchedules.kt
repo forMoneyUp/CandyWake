@@ -579,7 +579,8 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                             else -> null
                         }
                     } else null
-                    if (missingNetwork != null && attempt < MAX_EXECUTION_ATTEMPTS) {
+                    val handlesFallback = target.wolMode == WakeConfig.WOL_MODE_SSH && target.alternateHosts.isNotEmpty()
+                    if (missingNetwork != null && !handlesFallback && attempt < MAX_EXECUTION_ATTEMPTS) {
                         ScheduleTrace.event("execute_retry") {
                             "id=${ScheduleTrace.ticket(ticket.id)} attempt=$attempt reason=network"
                         }
@@ -591,7 +592,6 @@ class WakeSchedules(context: Context, private val localWrites: Boolean = false) 
                         break
                     }
                     val current = executor.execute(target, route.network, beforeDispatch)
-                    val handlesFallback = target.wolMode == WakeConfig.WOL_MODE_SSH && target.alternateHosts.isNotEmpty()
                     if (!handlesFallback && attempt < MAX_EXECUTION_ATTEMPTS && retryable(current, run.dispatchStarted)) {
                         ScheduleTrace.event("execute_retry") {
                             "id=${ScheduleTrace.ticket(ticket.id)} attempt=$attempt " +

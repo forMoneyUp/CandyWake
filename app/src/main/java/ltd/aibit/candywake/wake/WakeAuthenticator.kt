@@ -62,6 +62,7 @@ class WakeAuthenticator(
         val deadline = System.nanoTime() + MAX_SSH_HOSTS * OpenWrtSshClient.CONNECT_TIMEOUT_MS * 1_000_000L
         var lastIssue: SshIssue? = null
         var untrusted: SshIssue.HostKeyUnknown? = null
+        var needsPermission = false
         for (address in ordered) {
             if (allowed != null && address !in allowed) continue
             ensureOperationActive()
@@ -70,11 +71,13 @@ class WakeAuthenticator(
             val issue = attempt(endpoint)
             if (remember && issue == null && address != last) routes.remember(config, env.key, address)
             when {
+                remember && issue === SshIssue.LocalNetworkPermissionDenied -> needsPermission = true
                 remember && issue is SshIssue.HostKeyUnknown -> if (untrusted == null) untrusted = issue
                 issue.canTryNextHost() -> lastIssue = issue
                 else -> return issue
             }
         }
+        if (needsPermission) return SshIssue.LocalNetworkPermissionDenied
         return untrusted ?: lastIssue ?: SshIssue.InvalidConfig(SshConfigError.HOST)
     }
 
@@ -211,8 +214,9 @@ class WakeAuthenticator(
             if (secret.isNullOrBlank() && bytes == null) continue
             val deferred = if (config.sshAuthMethod.countOneBits() > 1) {
                 val parent = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+                val offered = mutableListOf<ByteArray>()
                 methods.dropWhile { it != method }.drop(1).filter { config.sshAuthMethod and it != 0 }.map { next ->
-                    SessionKey {
+                    SessionKey(offered) {
                         if (next == WakeConfig.SSH_AUTH_MANUAL) {
                             manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
                         } else {

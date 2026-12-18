@@ -403,6 +403,8 @@
     <string name="key_import_short">选择导入</string>
     <string name="remove_manual">移除手动私钥？</string>
     <string name="manual_key_error">无法读取或验证私钥，请检查未加密的完整私钥或正文。</string>
+    <string name="diag_literal">直接地址</string>
+    <string name="diag_host_stages">DNS %1$s · 网络 %2$s · 指纹 %3$s · 认证 %4$s</string>
     <string name="diag_hosts">%1$d/%2$d 可用</string>
     <string name="diag_dns">域名解析失败</string>
     <string name="diag_authenticated">连接与认证通过</string>

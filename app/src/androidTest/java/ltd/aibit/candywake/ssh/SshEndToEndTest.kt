@@ -61,6 +61,26 @@ class SshEndToEndTest {
         assertTrue(result is WakeExecutor.Result.Success)
         assertEquals(1, sends)
         assertEquals(listOf(alias.routerHost), client.untrusted(alias))
+        val visited = mutableListOf<String>()
+        assertNull(executor.authenticator.tryHosts(multi, remember = true) {
+            visited += it.routerHost
+            if (visited.size == 1) SshIssue.LocalNetworkPermissionDenied else null
+        })
+        assertEquals(2, visited.distinct().size)
+        visited.clear()
+        val changed = SshIssue.HostKeyChanged("SHA256:changed")
+        assertSame(changed, executor.authenticator.tryHosts(multi, true) {
+            visited += it.routerHost
+            changed
+        })
+        assertEquals(1, visited.size)
+        visited.clear()
+        val rejection = SshIssue.AuthenticationFailed(SshAuthMethod.PASSWORD)
+        assertSame(rejection, executor.authenticator.tryHosts(multi, true) {
+            visited += it.routerHost
+            rejection
+        })
+        assertEquals(1, visited.size)
         val routes = SshRoutes(isolated)
         routes.markReviewed(multi, "WIFI")
         assertFalse(routes.reviewed(multi, "CELLULAR"))
@@ -131,6 +151,15 @@ class SshEndToEndTest {
             null
         })
         assertTrue(client.extraKeys.isEmpty())
+        file.writeText(pem)
+        assertNull(auth.tryCredentials(all, fileUri = uri, client = client) { _, _ ->
+            val (manual, imported) = client.extraKeys
+            assertNotNull(manual.publicKeyBlob)
+            assertNull(imported.publicKeyBlob)
+            assertNull(imported.issue)
+            null
+        })
+        file.writeText("separate file")
         assertNull(auth.tryCredentials(config.copy(sshAuthMethod = 2), fileUri = uri, client = client) { pass, bytes ->
             assertNull(pass)
             assertEquals("separate file", bytes?.decodeToString())

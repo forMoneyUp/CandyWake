@@ -97,6 +97,17 @@ class RotationInteractionTest {
         val editor = ui.runOnIdle { host.editor(ssh, ssh.id).apply { wolMode = WakeConfig.WOL_MODE_SSH } }
         ui.onNodeWithContentDescription(label(R.string.ssh_add_host)).performScrollTo().performClick()
         ui.onNodeWithText(label(R.string.ssh_other_host_hint)).assertExists()
+        ui.onNodeWithText(label(R.string.same_host_warning)).assertExists()
+        ui.onNode(isToggleable() and hasAnySibling(hasText(label(R.string.hide_host_notice))))
+            .performScrollTo().performClick()
+        ui.waitUntil(4000) { editor.hostNoticeHidden }
+        assertTrue(runBlocking { db.settings.first().hideHostNotice })
+        ui.onNodeWithText(label(R.string.same_host_warning)).assertDoesNotExist()
+        ui.onAllNodesWithContentDescription(context.getString(R.string.field_help_description,
+            label(R.string.ssh_host_title)))[0].performScrollTo().performClick()
+        ui.onNodeWithText(label(R.string.restore_host_notice)).performScrollTo().performClick()
+        ui.waitUntil(4000) { !editor.hostNoticeHidden }
+        ui.onNodeWithText(label(R.string.same_host_warning)).assertExists()
         ui.runOnIdle {
             assertEquals(listOf(""), editor.alternateHosts)
             editor.alternateHosts = listOf("[::1]")

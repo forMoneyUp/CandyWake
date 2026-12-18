@@ -18,7 +18,7 @@ internal fun isSshAuthenticationFailure(error: Throwable): Boolean =
         val message = it.message.orEmpty().lowercase(java.util.Locale.ROOT)
         it is JSchException && (
             message.contains("auth cancel") || message.contains("auth fail") ||
-                message.contains("authentication failed")
+                message.contains("authentication failed") || message.contains("too many authentication failures")
             )
     }
 

@@ -638,10 +638,12 @@ class OpenWrtSshClient(
         properties["StrictHostKeyChecking"] = "ask"
         if (extraKeys.isNotEmpty()) {
             val repository = jsch.identityRepository
+            repository.identities.mapNotNullTo(extraKeys.first().offered) { it.publicKeyBlob }
             sshSession.setIdentityRepository(object : com.jcraft.jsch.IdentityRepository by repository {
                 override fun getIdentities() = repository.identities.apply { addAll(extraKeys) }
             })
-            properties["PreferredAuthentications"] = "password,publickey,keyboard-interactive"
+            properties["PreferredAuthentications"] = if (password.isNullOrBlank()) "publickey"
+                else "password,publickey,keyboard-interactive"
         }
         sshSession.setConfig(properties)
         sshSession.userInfo = userInfo
@@ -779,11 +781,13 @@ class OpenWrtSshClient(
             override fun check(host: String, key: ByteArray): Int {
                 ensureThreadActive()
                 val fingerprint = HostKey(host, key).getFingerPrint(js)
-                result = when (repo.check(host, key)) {
+                result = if (saved != null) {
+                    saved.check(host, key)
+                    saved.issue
+                } else when (repo.check(host, key)) {
                     HostKeyRepository.CHANGED -> SshIssue.HostKeyChanged(fingerprint)
                     HostKeyRepository.OK -> null
-                    else -> if (saved == null) SshIssue.HostKeyUnknown(fingerprint)
-                        else { saved.check(host, key); saved.issue }
+                    else -> SshIssue.HostKeyUnknown(fingerprint)
                 }
                 checked = true
                 throw com.jcraft.jsch.JSchException("Host key inspection complete")
