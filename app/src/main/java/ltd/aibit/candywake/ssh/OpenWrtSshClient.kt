@@ -119,6 +119,9 @@ class OpenWrtSshClient(
     // authentication and command keep their own original budgets.
     internal var hasAlternatives = false
     internal var primaryKeySource: Int? = null
+    internal var preferKeys = false
+    internal var successfulAuth: Int? = null
+        private set
     internal var extraKeys: List<SessionKey> = emptyList()
 
     private fun redact(text: String, password: String?, key: ByteArray?) =
@@ -292,13 +295,13 @@ class OpenWrtSshClient(
             return@withContext SshExecutionResult.Problem(it)
         }
 
-        if (password.isBlank()) {
+        if (password.isBlank() && extraKeys.isEmpty()) {
             return@withContext SshExecutionResult.Problem(
                 SshIssue.MissingCredential(SshAuthMethod.PASSWORD)
             )
         }
 
-        executeSsh(config, password, null, beforeSend)
+        executeSsh(config, password.takeUnless { it.isEmpty() }, null, beforeSend)
     }
 
     internal suspend fun wakeWithPrivateKey(
@@ -647,6 +650,7 @@ class OpenWrtSshClient(
                 override fun getIdentities() = repository.identities.apply { addAll(extraKeys) }
             })
             properties["PreferredAuthentications"] = if (password.isNullOrBlank()) "publickey"
+                else if (preferKeys) "publickey,password,keyboard-interactive"
                 else "password,publickey,keyboard-interactive"
         }
         sshSession.setConfig(properties)
@@ -698,13 +702,13 @@ class OpenWrtSshClient(
                 userInfo = userInfo
             )
             phase = SshPhase.CONNECT
-            val authentication = SessionAuthentication()
-            session.setLogger(authentication)
+            val authentication = com.jcraft.jsch.CandyWakeAuth()
+            authentication.attach(session)
             session.connectCancellable(CONNECT_TIMEOUT_MS)
             ensureOperationActive()
             userInfo.hostKeyIssue()?.let { return SshExecutionResult.Problem(it) }
 
-            val command = buildWakeCommand(config)
+            val command = buildWakeCommand(config, preview = false)
                 ?: throw IllegalArgumentException(context.getString(R.string.unknown_wake_platform_driver))
             val stdout = BoundedSshOutput(WAKE_OUTPUT_LIMIT)
             val closed = CompletableDeferred<Unit>()
@@ -738,8 +742,10 @@ class OpenWrtSshClient(
                 val primary = primaryKeySource ?: config.sshAuthMethod.takeIf {
                     privateKeyBytes != null && (it == WakeConfig.SSH_AUTH_MANUAL || it == WakeConfig.SSH_AUTH_KEY)
                 }
-                SshExecutionResult.Success(output, errorOutput, config.routerHost.trim(),
-                    authentication.source(primary, extraKeys))
+                val finalMethod = authentication.source(primary, extraKeys)
+                successfulAuth = finalMethod.takeUnless { authentication.isMultiFactor }
+                SshExecutionResult.Success(output, errorOutput, config.routerHost.trim(), finalMethod,
+                    multiFactor = authentication.isMultiFactor)
             } else if (exitStatus < 0) {
                 SshExecutionResult.Problem(SshIssue.CommandResultUnknown(SshPhase.COMMAND, SshFailureReason.NO_EXIT_STATUS, output = output, errorOutput = errorOutput))
             } else {

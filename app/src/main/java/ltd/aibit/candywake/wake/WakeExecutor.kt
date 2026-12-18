@@ -244,14 +244,19 @@ class WakeExecutor(
                     return@tryHosts SshIssue.LocalNetworkPermissionDenied
                 }
                 val client = OpenWrtSshClient(appContext, network).apply { hasAlternatives = failures != null }
-                val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client, round = round) { password, key ->
+                val failure = authenticator.tryCredentials(endpoint, password = passwordOverride, client = client,
+                    round = round, useHistory = true) { password, key ->
                     val result = if (key == null) client.wake(endpoint, password.orEmpty(), beforeSend)
                         else client.wakeWithPrivateKey(endpoint, key, beforeSend)
                     val issue = (result as? SshExecutionResult.Problem)?.issue
+                    // A persisted password must not become a temporary override
+                    // after trust confirmation. Resume with the same endpoint's full policy.
+                    val retained = if (issue is SshIssue.HostKey && endpoint.sshAuthMethod.countOneBits() > 1)
+                        passwordOverride.orEmpty() else password.orEmpty()
                     if (failures != null && issue is SshIssue.HostKeyUnknown) {
-                        if (untrusted == null) untrusted = Result.SshProblem(issue, password.orEmpty(), endpoint = endpoint)
+                        if (untrusted == null) untrusted = Result.SshProblem(issue, retained, endpoint = endpoint)
                     } else if (round == null || !issue.canTryNextHost()) {
-                        outcome = mapSshResult(result, password.orEmpty(),
+                        outcome = mapSshResult(result, retained,
                             if (issue is SshIssue.HostKey) key?.copyOf() else key)
                     }
                     issue
@@ -309,10 +314,12 @@ class WakeExecutor(
         privateKeyBytes: ByteArray? = null
     ): Result = withContext(Dispatchers.IO) {
         ensureOperationActive()
-        OpenWrtSshClient(appContext).confirmHostKey(config, issue, password, privateKeyBytes)?.let {
+        val multiple = config.sshAuthMethod.countOneBits() > 1
+        OpenWrtSshClient(appContext).confirmHostKey(config, issue,
+            if (multiple) null else password, if (multiple) null else privateKeyBytes)?.let {
             return@withContext Result.SshProblem(it)
         }
-        if (config.sshAuthMethod.countOneBits() > 1 || (password.isEmpty() && privateKeyBytes == null)) {
+        if (multiple || (password.isEmpty() && privateKeyBytes == null)) {
             privateKeyBytes?.fill(0)
             return@withContext executeSsh(config, null, null, password.takeIf { it.isNotEmpty() })
         }
@@ -357,7 +364,7 @@ class WakeExecutor(
             is SshExecutionResult.Success -> Result.Success(appContext.sshCommandMessage(
                 appContext.getString(if (privateKeyBytes != null) R.string.ssh_key_auth_success else R.string.ssh_exec_success),
                 result.output, result.errorOutput
-            ), result.host, result.authenticatedWith)
+            ), result.host, if (result.multiFactor) ltd.aibit.candywake.ssh.MULTI_FACTOR else result.authenticatedWith)
             is SshExecutionResult.Problem -> when (result.issue) {
                 is SshIssue.HostKey -> Result.SshProblem(result.issue, password, privateKeyBytes)
                 else -> Result.SshProblem(result.issue)

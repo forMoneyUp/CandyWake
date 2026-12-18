@@ -268,8 +268,10 @@ class MainActivity : ComponentActivity() {
                         val receiver = object : android.content.BroadcastReceiver() {
                             override fun onReceive(context: Context, intent: Intent) {
                                 val reason = intent.getStringExtra("reason")
-                                homeTransition = reason == "homekey" || reason == "recentapps"
-                                if (reason == "homekey" && canLeave()) leaving = true
+                                if (reason == "homekey" || reason == "recentapps") {
+                                    homeTransition = true
+                                    if (reason == "homekey" && canLeave()) leaving = true
+                                }
                             }
                         }
                         @Suppress("DEPRECATION")
@@ -353,6 +355,7 @@ class MainActivity : ComponentActivity() {
                         return@exit // Already removed by the system.
                     }
                 }
+                ScheduleTrace.event("activity_exit_committed")
                 android.os.Process.killProcess(android.os.Process.myPid())
             }
         }
@@ -373,6 +376,13 @@ class MainActivity : ComponentActivity() {
         // Gesture launchers can take focus before dispatching the leave hint
         // without sending CLOSE_SYSTEM_DIALOGS. Still require the full stop below.
         if (leaving && !hasWindowFocus()) homeTransition = true
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Some launchers take focus *after* the user-leave callback. Focus loss
+        // alone is not a leave request; still require onStop and the idle gate.
+        if (!hasFocus && leaving && canLeave()) homeTransition = true
     }
 
     // Includes launches from the ActivityResult registry and external settings intents.
@@ -431,7 +441,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        ScheduleTrace.event("activity_stop") { "changingConfig=$isChangingConfigurations" }
+        ScheduleTrace.event("activity_stop") {
+            "changingConfig=$isChangingConfigurations enabled=${interactions.exitOnLeave} hint=$leaving " +
+                "home=$homeTransition external=$externalLaunch blocked=${interactions.exitBlocked}"
+        }
         if (!isChangingConfigurations) {
             // 进入后台：立即取消前台退出任务，旧请求不得在恢复时执行。
             interactions.exitDeadline = 0L
@@ -715,7 +728,7 @@ private fun WOLApp(
                 }
             }
         )
-        if (host.explainPermission) {
+        if (host.explainPermission && !host.wakeBusy) {
             AlertDialog(
                 onDismissRequest = onDismissLocalNetworkPermissionDialog,
                 title = {
@@ -2985,8 +2998,8 @@ private fun ProgramArgsField(
     WakeField(
         value = value,
         onValueChange = { input ->
-            val filtered = input.filter { it.isLetterOrDigit() || it in "- " || (secureOn && it in ":.") }
-            if (filtered.length <= (if (secureOn) 32 else 15)) onChange(filtered)
+            if (input.length <= (if (secureOn) 32 else 15) &&
+                input.all { it.isLetterOrDigit() || it in "- " || (secureOn && it in ":.") }) onChange(input)
         },
         title = stringResource(title),
         help = stringResource(help),

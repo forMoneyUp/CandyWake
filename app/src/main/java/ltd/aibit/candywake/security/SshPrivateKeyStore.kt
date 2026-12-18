@@ -47,7 +47,8 @@ class SshPrivateKeyStore(
                 if (uri.isBlank()) values.remove(key) else values.setProperty(key, uri)
             }
             releaseIfUnused(previous)
-        }
+            previous.orEmpty() != uri
+        } else false
     }
 
     /**

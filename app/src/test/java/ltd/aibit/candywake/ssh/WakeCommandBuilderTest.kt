@@ -59,6 +59,19 @@ class WakeCommandBuilderTest {
             "wol --interface lan -i 192.168.1.255 -p 9 $mac")
     }
 
+    @Test fun secureOnTypingCannotEscapeIntoExecution() {
+        for (partial in listOf("-p", "-p aa:", "-p aa:bb")) {
+            val typed = config.copy(ethExtraArgs = "-D $partial")
+            assertEquals("etherwake -D $partial -i br-lan $mac", buildWakeCommand(typed))
+            assertEquals("etherwake -D -i br-lan $mac", buildWakeCommand(typed, preview = false))
+        }
+        for (value in listOf("00:11:22:33:44:FE", "192.168.0.254")) {
+            val target = config.copy(ethExtraArgs = "-b -B -d -D -P -p $value")
+            assertEquals("etherwake -b -D -p $value -i br-lan $mac", buildWakeCommand(target))
+            assertEquals(buildWakeCommand(target), buildWakeCommand(target, preview = false))
+        }
+    }
+
     private fun verify(config: WakeConfig, expected: String?) {
         assertEquals(expected, buildWakeCommand(config))
     }

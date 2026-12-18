@@ -338,6 +338,7 @@
     <string name="ssh_used_password">密码认证成功</string>
     <string name="ssh_used_manual">手动私钥认证成功</string>
     <string name="ssh_used_file">文件私钥认证成功</string>
+    <string name="ssh_used_multi">多因素认证成功</string>
     <string name="ssh_used_other">SSH 连接成功</string>
     <string name="ssh_wake_sent">%1$s\n%2$s\n%3$s\n成功发送唤醒请求</string>
     <string name="ssh_host_title">路由器 / 主机地址</string>
@@ -358,8 +359,8 @@
     <string name="ssh_port_help">默认 22；路由器改过 SSH 端口时填实际端口。</string>
     <string name="ssh_login_user">SSH 登录用户名</string>
     <string name="ssh_login_help">用于 SSH 登录的账号，OpenWrt / 梅林一般是 root。</string>
-    <string name="ssh_key_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。手动私钥随设备保存。移除文件授权不会删除原文件。</string>
-    <string name="ssh_password_help">依次尝试密码、手动输入私钥和文件私钥。建议优先使用私钥认证，仅用私钥时请留空密码。勾选记住后加密保存密码。</string>
+    <string name="ssh_key_help">默认依次尝试密码、手动输入私钥和文件私钥。下次优先尝试此设备在该地址上最近成功的认证方式。修改凭据后恢复默认顺序。建议优先使用私钥，仅用私钥时请留空密码。手动私钥随设备加密保存。移除文件授权不会删除原文件。</string>
+    <string name="ssh_password_help">默认依次尝试密码、手动输入私钥和文件私钥。下次优先尝试此设备在该地址上最近成功的认证方式。修改凭据后恢复默认顺序。建议优先使用私钥，仅用私钥时请留空密码。勾选记住后加密保存密码。</string>
     <string name="ssh_password_prompt">请输入 SSH 登录密码</string>
     <string name="password_hide">隐藏密码</string>
     <string name="password_show">显示密码</string>

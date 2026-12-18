@@ -22,7 +22,9 @@ internal suspend fun ActivityInteractions.matchesDevice(config: WakeConfig): Boo
 }
 
 // Foreground, user-requested SSH only. Never acquire a connection while waiting for a reply.
-internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): WakeExecutor.Result? {
+internal suspend fun ActivityInteractions.interactiveWake(
+    config: WakeConfig, alreadyDenied: Boolean = false, onDenied: () -> Unit = {}
+): WakeExecutor.Result? {
     if (config.wolMode != WakeConfig.WOL_MODE_SSH || config.alternateHosts.isEmpty())
         return executor.execute(config)
     val client = OpenWrtSshClient(context)
@@ -35,15 +37,40 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
                 rethrowCancellation(error)
                 null // The normal client still enforces host verification and reports repository failures.
             }
-    } ?: return executor.execute(config)
-    if (missing.isEmpty()) {
-        withContext(Dispatchers.IO) { credentials.markReviewed(config, context.sshRoute(emptyList()).key) }
-        return executor.execute(config)
+    }
+    // Authorize before collecting any fingerprints. A refusal excludes only
+    // permission-bound endpoints for this request, never a public alternative.
+    var denied = false
+    if (!executor.hasLocalNetworkPermission()) {
+        val needsAccess = !alreadyDenied && withContext(Dispatchers.IO) {
+            // Resolve names here only when an initial fingerprint check would
+            // already need them. Regular wakes still resolve just the chosen host.
+            hosts.any { (':' in it || it.all { c -> c.isDigit() || c == '.' }) &&
+                executor.sshNeedsLocalNetworkPermission(it) } ||
+                missing.orEmpty().any { executor.sshNeedsLocalNetworkPermission(it) }
+        }
+        if (needsAccess) {
+            val answer = auth.ask { AuthRequest.LocalNetworkPermission(AuthOwner.HOME, it) }
+                as? AuthResolution.Permission ?: return null
+            if (!matchesDevice(config)) return invalid()
+            if (!answer.granted) onDenied()
+        }
+        denied = alreadyDenied || (needsAccess && !executor.hasLocalNetworkPermission())
+    }
+    if (missing == null || missing.isEmpty()) {
+        if (missing != null && !denied) withContext(Dispatchers.IO) {
+            credentials.markReviewed(config, context.sshRoute(emptyList()).key)
+        }
+        val result = executor.execute(config)
+        return if (denied && result is WakeExecutor.Result.NeedLocalNetworkPermission)
+            WakeExecutor.Result.Failed(context.getString(R.string.local_permission_title)) else result
     }
     val allowed = (hosts - missing.toSet()).toMutableSet()
+    if (denied && allowed.isNotEmpty()) withContext(Dispatchers.IO) {
+        allowed.removeAll { executor.sshNeedsLocalNetworkPermission(it) }
+    }
     val found = linkedMapOf<String, String>()
     val failures = linkedMapOf<String, SshIssue>()
-    var denied = false
     suspend fun inspect(targets: List<String>, confirm: Boolean) = withContext(Dispatchers.IO) {
         val deadline = System.nanoTime() + 10_000_000_000L
         for ((index, address) in targets.withIndex()) {
@@ -72,11 +99,8 @@ internal suspend fun ActivityInteractions.interactiveWake(config: WakeConfig): W
         }
     }
     inspect(missing, false)
-    if (denied && found.isEmpty() && allowed.isEmpty()) {
-        return WakeExecutor.Result.NeedLocalNetworkPermission {
-            interactiveWake(config) ?: WakeExecutor.Result.Failed(context.getString(R.string.cancel))
-        }
-    }
+    if (denied && found.isEmpty() && allowed.isEmpty())
+        return WakeExecutor.Result.Failed(context.getString(R.string.local_permission_title))
 
     var password: String? = null
     if (found.isNotEmpty()) {

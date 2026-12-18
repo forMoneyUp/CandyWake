@@ -106,7 +106,7 @@ internal fun diagnoseDevice(context: Context, config: WakeConfig) = flow {
             emit(sshFault(it))
             return@flow
         }
-        if (buildWakeCommand(config) == null) {
+        if (buildWakeCommand(config, preview = false) == null) {
             emit(Finding(CheckState.Failed, R.string.diag_unknown_platform))
             return@flow
         }

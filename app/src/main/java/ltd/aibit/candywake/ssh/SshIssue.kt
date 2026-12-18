@@ -53,7 +53,8 @@ enum class SshConfigError {
 sealed interface SshExecutionResult {
     data class Success(
         val output: String, val errorOutput: String,
-        val host: String? = null, val authenticatedWith: Int? = null
+        val host: String? = null, val authenticatedWith: Int? = null,
+        val multiFactor: Boolean = false
     ) : SshExecutionResult
     data class Problem(val issue: SshIssue) : SshExecutionResult
 }

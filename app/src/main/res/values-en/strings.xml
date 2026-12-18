@@ -347,6 +347,7 @@
     <string name="ssh_used_password">Password authentication succeeded</string>
     <string name="ssh_used_manual">Manually entered key authenticated</string>
     <string name="ssh_used_file">Imported key authenticated</string>
+    <string name="ssh_used_multi">Multi-factor authentication succeeded</string>
     <string name="ssh_used_other">SSH connection established</string>
     <string name="ssh_wake_sent">%1$s\n%2$s\n%3$s\nWake request sent successfully</string>
     <string name="ssh_host_title">Router / host address</string>
@@ -367,8 +368,8 @@
     <string name="ssh_port_help">The default is 22. Enter the configured port if your router uses a different SSH port.</string>
     <string name="ssh_login_user">SSH username</string>
     <string name="ssh_login_help">The SSH login account, usually root on OpenWrt or Merlin.</string>
-    <string name="ssh_key_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Entered keys are saved with the device. Removing a file reference leaves the original file intact.</string>
-    <string name="ssh_password_help">Try password, entered key, then imported key. For stronger security use a private key and leave the password blank. Remember stores the password encrypted.</string>
+    <string name="ssh_key_help">By default, CandyWake tries the password, then the manually entered key, then the imported key. It prioritizes the last successful method for this device and address until credentials change. For better security, use keys and leave the password blank. Manually entered keys are encrypted. Removing access leaves the original file intact.</string>
+    <string name="ssh_password_help">By default, CandyWake tries the password, then the manually entered key, then the imported key. It prioritizes the last successful method for this device and address until credentials change. For better security, use keys and leave the password blank. Remembered passwords are encrypted.</string>
     <string name="ssh_password_prompt">Enter the SSH login password</string>
     <string name="password_hide">Hide password</string>
     <string name="password_show">Show password</string>

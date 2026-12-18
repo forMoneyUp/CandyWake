@@ -32,6 +32,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
     private var batchDevices by mutableStateOf(emptyList<WakeConfigDataStore.DeviceRecord>())
     private val batchActive get() = batchDevices.isNotEmpty()
     private var manualBatch = false
+    private var permissionDenied = false
     private var batchIndex = 0
     private var batchSuccessCount = 0
     private var batchFailedCount = 0
@@ -97,6 +98,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
 
     private fun resetBatchState() {
         batchDevices = emptyList()
+        permissionDenied = false
 
         batchIndex = 0
         batchSuccessCount = 0
@@ -118,6 +120,11 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
             continuation = { resolution ->
                 if (resolution is AuthResolution.Permission && resolution.granted) {
                     onGranted()
+                } else if (batchActive && resolution is AuthResolution.Permission) {
+                    permissionDenied = true
+                    recordBatchResult(batchDevices[batchIndex].config,
+                        WakeExecutor.Result.Failed(context.getString(R.string.local_permission_title)))
+                    continueBatch()
                 } else if (batchActive) {
                     resetBatchState()
                 }
@@ -159,6 +166,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                         WakeConfig.SSH_AUTH_PASSWORD -> R.string.ssh_used_password
                         WakeConfig.SSH_AUTH_MANUAL -> R.string.ssh_used_manual
                         WakeConfig.SSH_AUTH_KEY -> R.string.ssh_used_file
+                        ltd.aibit.candywake.ssh.MULTI_FACTOR -> R.string.ssh_used_multi
                         else -> R.string.ssh_used_other
                     }
                     onMessage(wakeResources.getString(R.string.ssh_wake_sent, deviceName,
@@ -248,11 +256,17 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                     }
                 }
 
-                val result = if (manualBatch) host.interactiveWake(config) else executor.execute(config)
+                val result = if (manualBatch) host.interactiveWake(config, permissionDenied) {
+                    permissionDenied = true
+                } else executor.execute(config)
                 when (result) {
                     null -> { resetBatchState(); return@launch }
 
                     is WakeExecutor.Result.NeedLocalNetworkPermission -> {
+                        if (permissionDenied) {
+                            recordBatchResult(config, WakeExecutor.Result.Failed(context.getString(R.string.local_permission_title)))
+                            continue
+                        }
                         if (config.wolMode == WakeConfig.WOL_MODE_SSH && config.alternateHosts.isNotEmpty()) {
                             handleWakeResultAfterAuth(config, WakeOrigin.BATCH, result)
                         } else requestPermission { continueBatch() }
@@ -338,6 +352,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
         }
 
         manualBatch = manual
+        permissionDenied = false
         batchDevices = selected
 
         batchIndex = 0

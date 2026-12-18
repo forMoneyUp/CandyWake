@@ -21,6 +21,18 @@ class SshHostsTest {
             " NAS.local ", "", "nas.LOCAL", "[::1]", "0:0:0:0:0:0:0:1", "10.0.0.1")))
     }
 
+    @Test fun routeHistoryTracksDirectReachabilityWithoutChangingReviewIdentity() {
+        val hosts = listOf("remote.example", "192.168.1.2")
+        val wlan = SshRoute(Link.WIFI, false, emptyMap())
+        val direct = wlan.copy(ranks = mapOf(hosts.last() to 0))
+        assertNotEquals(wlan.historyKey(hosts), direct.historyKey(hosts))
+        assertNotEquals(wlan.key, wlan.historyKey(hosts))
+        assertEquals(wlan.key, direct.key)
+        assertNotEquals(direct.historyKey(hosts), direct.copy(vpn = true).historyKey(hosts))
+        assertEquals(hosts.last(), direct.ordered(hosts, null).first())
+        assertEquals(hosts.first(), direct.ordered(hosts, hosts.first()).first())
+    }
+
     @Test fun strictLabelsEmbeddedIpv4AndScopedLiterals() {
         val longest = List(4) { "a".repeat(if (it == 3) 61 else 63) }.joinToString(".")
         listOf(longest, "$longest.", "nas", "x-y.local", "0.0.0.0", "255.255.255.255",

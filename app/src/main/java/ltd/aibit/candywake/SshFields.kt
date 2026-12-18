@@ -4,7 +4,6 @@ import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -88,21 +87,21 @@ internal fun EditorInteraction.PrivateKeyFields() {
     var remove by rememberSaveable(privateKeyDeviceId) { mutableIntStateOf(0) }
     Spacer(Modifier.height(6.dp))
     WakeFieldLabel(stringResource(R.string.ssh_incomplete_key), stringResource(R.string.ssh_key_help))
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f)
+            .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+            .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).fillMaxHeight().clickable { editManual() }.padding(horizontal = 8.dp),
+            Box(Modifier.weight(1f).clickable { editManual() }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart) {
                 Text(stringResource(if (hasManual) R.string.manual_mask else R.string.manual_key),
                     color = if (hasManual) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (hasManual) RemoveButton(R.string.remove_manual) { remove = 1 }
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(0.65f, fill = false).fillMaxHeight().widthIn(min = 48.dp)
-            .clickable { chooseKey() }.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+        TextButton(onClick = { chooseKey() }, modifier = Modifier.widthIn(max = 120.dp)) {
             Text(name ?: stringResource(if (file.isBlank()) R.string.key_import_short else R.string.has_ssh_key),
                 color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

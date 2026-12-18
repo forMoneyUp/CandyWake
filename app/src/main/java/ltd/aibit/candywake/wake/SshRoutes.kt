@@ -3,6 +3,7 @@ package ltd.aibit.candywake.wake
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.LinkProperties
 import kotlinx.coroutines.*
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.model.hosts
@@ -40,12 +41,24 @@ internal fun sshRank(link: Link, vpn: Boolean, v6: Boolean, local: Boolean, rout
 internal data class SshRoute(val link: Link, val vpn: Boolean, val ranks: Map<String, Int>) {
     val key get() = link.name + if (vpn) "-vpn" else ""
 
+    // Older hints knew only the transport, so a successful WAN fallback could
+    // mask a newly available LAN. Keep trust and introductions independent.
+    fun historyKey(hosts: List<String>): String {
+        var direct = 0
+        hosts.forEachIndexed { i, host -> if (ranks[host] == 0) direct = direct or (1 shl i) }
+        return "v2-$key-$direct"
+    }
+
     fun ordered(hosts: List<String>, last: String?): List<String> =
         hosts.filterNot { ranks[it] == UNROUTABLE }.sortedBy { if (it == last) -1 else ranks[it] ?: 3 }
 }
 
-// Inspect only the active network and numeric literals. A default route alone
-// does not prove that a private address belongs to a directly connected LAN.
+private fun LinkProperties.directlyReaches(ip: InetAddress): Boolean =
+    linkAddresses.any { (it.address is Inet6Address) == (ip is Inet6Address) } &&
+        routes.any { it.destination.prefixLength > 1 && !it.hasGateway() && it.matches(ip) }
+
+// Only use physical link information for ordering. Keep sockets and DNS on the
+// Android default route, including VPN lockdown, exclusions and split tunnels.
 internal fun Context.sshRoute(hosts: List<String>): SshRoute {
     val unknown = SshRoute(Link.OTHER, false, emptyMap())
     val cm = getSystemService(ConnectivityManager::class.java) ?: return unknown
@@ -57,12 +70,29 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))
         val props = cm.getLinkProperties(network) ?: return SshRoute(link, vpn, emptyMap())
+        // A VPN's own LinkProperties only describes its tunnel. Transports can
+        // be ambiguous during handover, so never infer the active SIM from a URL.
+        val physicalLan by lazy {
+            @Suppress("DEPRECATION") // A one-shot snapshot, never a background subscription.
+            cm.allNetworks.mapNotNull { other ->
+                if (other == network) return@mapNotNull null
+                val c = cm.getNetworkCapabilities(other) ?: return@mapNotNull null
+                if (!c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) cm.getLinkProperties(other)
+                else null
+            }
+        }
         val ranks = mutableMapOf<String, Int>()
         for (host in hosts) {
             val raw = host.removeSurrounding("[", "]").substringBefore('%')
             if (':' !in raw && !raw.all { it.isDigit() || it == '.' }) continue
             val ip = try { InetAddress.getByName(raw) } catch (_: java.net.UnknownHostException) { continue }
             if (ip.isLoopbackAddress || ip.isAnyLocalAddress) continue
+            if (vpn && link != Link.CELLULAR && physicalLan.any { it.directlyReaches(ip) }) {
+                ranks[host] = 0
+                continue
+            }
             val route = props.routes.asSequence().filter { it.matches(ip) }.maxByOrNull { it.destination.prefixLength }
             val v6 = ip is Inet6Address
             val source = props.linkAddresses.any { (it.address is Inet6Address) == v6 }
@@ -72,7 +102,7 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
                 ranks[host] = UNROUTABLE
                 continue
             }
-            val specific = route != null && route.destination.prefixLength > 0
+            val specific = route != null && route.destination.prefixLength > 1
             val local = ip.isLinkLocalAddress || ip.isSiteLocalAddress ||
                 (v6 && (ip.address[0].toInt() and 0xfe) == 0xfc)
             ranks[host] = sshRank(link, vpn, v6, local, source && route != null,
@@ -125,10 +155,18 @@ internal class SshRoutes(private val app: Context) {
     // the existing process gate, including when the service has already stopped.
     fun remember(config: WakeConfig, env: String, address: String) {
         val key = prefix(config) + env
+        enqueue { file.update { it.setProperty(key, address) } }
+    }
+
+    suspend fun awaitWrite() = writing?.join()
+
+    fun enqueue(write: () -> Unit) {
+        val prior = writing
         ScheduleExitGate.begin()
         writing = CoroutineScope(Dispatchers.IO).launch {
             try {
-                file.update { it.setProperty(key, address) }
+                prior?.join()
+                write()
             } catch (_: IOException) {
                 // A cache failure must not turn a sent command into a retry.
             } finally {

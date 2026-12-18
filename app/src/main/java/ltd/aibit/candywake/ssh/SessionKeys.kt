@@ -2,7 +2,6 @@ package ltd.aibit.candywake.ssh
 
 import com.jcraft.jsch.Identity
 import com.jcraft.jsch.JSch
-import com.jcraft.jsch.Logger
 import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.util.rethrowCancellation
 
@@ -73,26 +72,11 @@ internal class SessionKey(
     }
 }
 
-// JSch 2.28.8 reports the final successful method only to its session logger.
-// Consume these fixed events in memory only. Never forward or store log text.
-// An unrecognized method (e.g. "none") must not be reported as a credential.
-internal class SessionAuthentication : Logger {
-    private var password = false
-    private var publicKey = false
-    override fun isEnabled(level: Int) = level == Logger.INFO && !password && !publicKey
+// This is a result, never a credential flag or persisted preference.
+internal const val MULTI_FACTOR = -1
 
-    override fun log(level: Int, message: String) {
-        if (level != Logger.INFO) return
-        when (message) {
-            "Authentication succeeded (password).",
-            "Authentication succeeded (keyboard-interactive)." -> password = true
-            "Authentication succeeded (publickey)." -> publicKey = true
-        }
-    }
-
-    fun source(primary: Int?, keys: List<SessionKey>): Int? = when {
-        password -> WakeConfig.SSH_AUTH_PASSWORD
-        publicKey -> keys.lastOrNull { it.signed }?.source ?: primary
-        else -> null
-    }
+internal fun com.jcraft.jsch.CandyWakeAuth.source(primary: Int?, keys: List<SessionKey>): Int? = when {
+    usedPassword() -> WakeConfig.SSH_AUTH_PASSWORD
+    usedPublicKey() -> keys.lastOrNull { it.signed }?.source ?: primary
+    else -> null
 }

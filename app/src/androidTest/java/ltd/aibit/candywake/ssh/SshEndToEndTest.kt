@@ -124,6 +124,61 @@ class SshEndToEndTest {
         assertTrue(question.endpoint!!.alternateHosts.isEmpty())
     }
 
+    @Test fun methodHintsFollowTheEndpointAndCredentialRevision() = runBlocking {
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val store = ltd.aibit.candywake.security.SshCredentialStore(isolated)
+        val auth = WakeAuthenticator(isolated)
+        val all = config.copy(sshAuthMethod = 7)
+        val key = store.preferenceKey(all)
+        val revision = "revision." + all.id
+        assertTrue(auth.savePassword(all.id, password))
+        val original = store.snapshot().getProperty(revision)
+        assertNotNull(original)
+        store.recordMethod(all.id, key, original, WakeConfig.SSH_AUTH_KEY)
+        val client = OpenWrtSshClient(isolated)
+        suspend fun order(target: WakeConfig, preferFile: Boolean) {
+            val result = auth.tryCredentials(target, client = client, useHistory = true) { _, _ ->
+                assertEquals(preferFile, client.preferKeys)
+                assertEquals(if (preferFile) WakeConfig.SSH_AUTH_KEY else WakeConfig.SSH_AUTH_MANUAL,
+                    client.extraKeys.first().source)
+                assertTrue(client.extraKeys.none { it.used })
+                SshIssue.ConnectionFailed(SshPhase.CONNECT, "ConnectException")
+            }
+            assertTrue(result is SshIssue.ConnectionFailed)
+        }
+        order(all, true)
+        order(all.copy(routerHost = "localhost"), false)
+        order(all.copy(sshPort = all.sshPort - 1), false)
+        order(all.copy(sshUsername = "changed"), false)
+        assertTrue(auth.savePassword(all.id, "another-test-only"))
+        store.recordMethod(all.id, key, original, WakeConfig.SSH_AUTH_KEY)
+        assertFalse(store.snapshot().containsKey(key))
+        order(all, false)
+        val updated = store.snapshot().getProperty(revision)
+        store.recordMethod(all.id, key, updated, WakeConfig.SSH_AUTH_KEY)
+        auth.savePrivateKeyUri(all.id, android.net.Uri.fromFile(File(dir, "test-key")).toString())
+        order(all, false)
+        auth.clearPrivateKey(all.id)
+    }
+
+    @Test fun confirmedHostResumesStoredPolicyWithoutCarryingTheSavedPassword() = runBlocking {
+        val isolated = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+        }
+        val executor = WakeExecutor(isolated)
+        val target = config.copy(sshAuthMethod = WakeConfig.SSH_AUTH_PASSWORD or WakeConfig.SSH_AUTH_MANUAL)
+        assertTrue(executor.authenticator.savePassword(target.id, password))
+        assertTrue(File(dir, "known_hosts").delete())
+        val prompt = executor.execute(target) as WakeExecutor.Result.SshProblem
+        assertTrue(prompt.issue is SshIssue.HostKeyUnknown)
+        assertEquals("", prompt.password)
+        val result = executor.acceptAndRetry(target, prompt.issue as SshIssue.HostKeyUnknown)
+        assertTrue(result.toString(), result is WakeExecutor.Result.Success)
+        assertEquals(WakeConfig.SSH_AUTH_PASSWORD, (result as WakeExecutor.Result.Success).authenticatedWith)
+    }
+
     @Test fun orderedCredentialsAndLegacySelection() = runBlocking {
         val isolated = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this

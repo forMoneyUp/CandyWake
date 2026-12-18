@@ -4,11 +4,11 @@ import ltd.aibit.candywake.model.WakeConfig
 import ltd.aibit.candywake.util.SecurityUtils
 
 /** 构造命令文本。预览可传入编辑中的配置，SSH 调用方须先通过执行校验。 */
-internal fun buildWakeCommand(config: WakeConfig): String? {
+internal fun buildWakeCommand(config: WakeConfig, preview: Boolean = true): String? {
     val mac = SecurityUtils.cleanMacAddress(config.macAddress.trim())
     return when (config.sshWakeMethod) {
         WakeConfig.WAKE_METHOD_ETHERWAKE ->
-            interfaceCommand("etherwake", config.ethInterface, normalizeEtherwakeExtraArgs(config.ethExtraArgs), mac)
+            interfaceCommand("etherwake", config.ethInterface, normalizeEtherwakeExtraArgs(config.ethExtraArgs, preview), mac)
         WakeConfig.WAKE_METHOD_MERLIN ->
             interfaceCommand("ether-wake", config.merlinInterface, cleanOptions(config.merlinExtraArgs, forMerlin = true), mac)
         WakeConfig.WAKE_METHOD_VYOS -> {
@@ -66,7 +66,7 @@ private fun cleanOptions(args: String, forMerlin: Boolean = false): String {
     }
 }
 
-private fun normalizeEtherwakeExtraArgs(args: String): String {
+private fun normalizeEtherwakeExtraArgs(args: String, preview: Boolean): String {
     if (args.isBlank() || args == "-b") return args
     val parts = args.trim().split(whitespace)
     // 最多两个独立开关和一对 SecureOn 参数。
@@ -80,10 +80,15 @@ private fun normalizeEtherwakeExtraArgs(args: String): String {
                 if (index < parts.size && !parts[index].startsWith("-")) index++
             }
             "-p" -> {
-                val value = parts.getOrNull(index) ?: continue
+                val value = parts.getOrNull(index)
+                if (value == null) {
+                    if (preview && "-p" !in result) result.add("-p")
+                    continue
+                }
                 if (value.startsWith("-")) continue
                 index++
-                if ("-p" !in result && (secureOnHex.matches(value) || secureOnIpv4.matches(value))) {
+                if ("-p" !in result && (secureOnIpv4.matches(value) ||
+                        (secureOnHex.matches(value) && (preview || value.length == 17)))) {
                     result.add("-p")
                     result.add(value)
                 }

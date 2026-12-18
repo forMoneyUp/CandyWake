@@ -9,6 +9,9 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.util.Properties
+import ltd.aibit.candywake.model.WakeConfig
+import ltd.aibit.candywake.model.hosts
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -61,6 +64,43 @@ class SshCredentialStore(
         keyGenerator.init(keySpec)
         keyGenerator.generateKey()
     }
+    // Read ordering metadata from the same encrypted-credential file snapshot.
+    // No plaintext, endpoint name or password-derived verifier goes into the hint.
+    internal fun snapshot(): Properties = files.read()
+
+    internal fun preferenceKey(config: WakeConfig): String {
+        val identity = listOf(config.routerHost.trim(), config.sshPort, config.sshUsername.trim(), config.sshAuthMethod)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity.joinToString("\u0000").encodeToByteArray())
+        return "auth.${config.id}." + Base64.encodeToString(digest, Base64.NO_WRAP)
+    }
+
+    private fun Properties.forgetMethods(id: String) {
+        stringPropertyNames().filter { it.startsWith("auth.$id.") }.forEach { remove(it) }
+        setProperty("revision.$id", java.util.UUID.randomUUID().toString())
+    }
+
+    internal fun invalidateMethods(id: String) = files.update { it.forgetMethods(id) }
+
+    internal fun pruneMethods(id: String, keep: WakeConfig?) {
+        val valid = keep?.hosts()?.map { preferenceKey(keep.copy(routerHost = it)) }.orEmpty()
+        fun stale(key: String) = key.startsWith("auth.$id.") && key !in valid
+        if (keep != null && files.read().stringPropertyNames().none(::stale)) return
+        files.update { p ->
+            p.stringPropertyNames().filter(::stale).forEach { p.remove(it) }
+            if (keep == null) p.remove("revision.$id")
+            else p.setProperty("revision.$id", java.util.UUID.randomUUID().toString())
+        }
+    }
+
+    internal fun recordMethod(id: String, key: String, revision: String?, method: Int?) {
+        files.update { values ->
+            if (values.getProperty("revision.$id") == revision) {
+                if (method == null) values.remove(key) else values.setProperty(key, method.toString())
+            }
+        }
+    }
+
     fun savePassword(deviceId: String, password: String) = save(deviceId, password, false)
 
     internal fun saveManualKey(deviceId: String, text: String): Boolean {
@@ -72,7 +112,10 @@ class SshCredentialStore(
     }
 
     internal fun clearManualKey(deviceId: String) {
-        files.update { it.remove("manual.$deviceId"); it.remove("manual_iv.$deviceId") }
+        files.update {
+            if (it.remove("manual.$deviceId") != null) it.forgetMethods(deviceId)
+            it.remove("manual_iv.$deviceId")
+        }
     }
 
     internal fun hasManualKey(deviceId: String) = files.read().containsKey("manual.$deviceId")
@@ -94,6 +137,7 @@ class SshCredentialStore(
             val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
 
             files.update { values ->
+                values.forgetMethods(deviceId)
                 values[if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId] =
                     Base64.encodeToString(encrypted, Base64.NO_WRAP)
                 values[if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId] =
@@ -108,17 +152,21 @@ class SshCredentialStore(
     }
 
     fun getPassword(deviceId: String, onIssue: (SshIssue) -> Unit = {}): String? =
-        readSecret(deviceId, false, onIssue)?.let { try { it.decodeToString() } finally { it.fill(0) } }
+        password(deviceId, null, onIssue)
+
+    internal fun password(deviceId: String, snapshot: Properties?, onIssue: (SshIssue) -> Unit): String? =
+        readSecret(deviceId, false, onIssue, snapshot)?.let { try { it.decodeToString() } finally { it.fill(0) } }
 
     internal fun manualKey(deviceId: String, onIssue: (SshIssue) -> Unit): ByteArray? =
         readSecret(deviceId, true, onIssue)
 
-    private fun readSecret(deviceId: String, manual: Boolean, onIssue: (SshIssue) -> Unit): ByteArray? {
+    internal fun readSecret(deviceId: String, manual: Boolean, onIssue: (SshIssue) -> Unit,
+                            snapshot: Properties? = null): ByteArray? {
         ensureThreadActive()
         if (deviceId.isBlank()) return null
         var phase = SshPhase.CREDENTIAL_READ
         return try {
-            val values = files.read()
+            val values = snapshot ?: files.read()
             val encryptedString = values.getProperty(if (manual) "manual.$deviceId" else DEVICE_PASSWORD_PREFIX + deviceId)
             val ivString = values.getProperty(if (manual) "manual_iv.$deviceId" else DEVICE_IV_PREFIX + deviceId)
             if (encryptedString.isNullOrBlank() && ivString.isNullOrBlank()) return null
@@ -154,7 +202,7 @@ class SshCredentialStore(
         if (deviceId.isBlank()) return
 
         files.update { values ->
-            values.remove(DEVICE_PASSWORD_PREFIX + deviceId)
+            if (values.remove(DEVICE_PASSWORD_PREFIX + deviceId) != null) values.forgetMethods(deviceId)
             values.remove(DEVICE_IV_PREFIX + deviceId)
         }
 

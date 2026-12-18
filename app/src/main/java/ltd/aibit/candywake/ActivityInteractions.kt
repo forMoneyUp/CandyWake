@@ -145,7 +145,8 @@ internal class ActivityInteractions(application: Application) : AndroidViewModel
     private var wakeSession: WakeInteraction? = null
     private var editorSession: EditorInteraction? = null
     fun wake() = wakeSession ?: WakeInteraction(this, sessionScope()).also { wakeSession = it }
-    val exitBlocked get() = wakeSession?.busy == true || auth.current != null ||
+    val wakeBusy get() = wakeSession?.busy == true
+    val exitBlocked get() = wakeBusy || auth.current != null ||
         editorSession?.pendingScan != null || keyResult != null || permissionInFlight != null || selectionWrites.isNotEmpty()
     fun editor(config: WakeConfig, id: String?) = editorSession ?: EditorInteraction(this, sessionScope(), config, id).also { editorSession = it }
     override fun onCleared() {

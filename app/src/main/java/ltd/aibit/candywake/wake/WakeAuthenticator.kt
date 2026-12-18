@@ -35,12 +35,17 @@ class WakeAuthenticator(
     private val appContext = context.applicationContext
 
     private val routes by lazy { SshRoutes(appContext) }
-    internal fun forgetEndpoint(id: String, keep: WakeConfig? = null) = routes.forget(id, keep)
+    internal fun forgetEndpoint(id: String, keep: WakeConfig? = null) {
+        routes.forget(id, keep)
+        try { credentialStore.pruneMethods(id, keep) }
+        catch (_: java.io.IOException) { /* Optional hint, keyed by the complete connection identity. */ }
+    }
     internal fun reviewed(config: WakeConfig, env: String? = null) = routes.reviewed(config, env)
     internal fun markReviewed(config: WakeConfig, env: String) = routes.markReviewed(config, env)
 
     internal suspend fun rememberEndpoint(config: WakeConfig, address: String) {
-        val env = appContext.sshRoute(config.hosts()).key
+        val hosts = config.hosts()
+        val env = appContext.sshRoute(hosts).historyKey(hosts)
         if (routes.last(config, env) != address) routes.remember(config, env, address)
     }
 
@@ -56,7 +61,8 @@ class WakeAuthenticator(
             !validSshHost(config.routerHost) || !config.alternateHosts.all(::validSshHost))
             return SshIssue.InvalidConfig(SshConfigError.HOST)
         val env = appContext.sshRoute(hosts)
-        val last = routes.last(config, env.key)
+        val history = env.historyKey(hosts)
+        val last = routes.last(config, history)
         val ordered = env.ordered(hosts, last)
         // One session per address, including multi-factor auth. Do not start another
         // connection after the shared budget or interrupt an in-flight command.
@@ -70,7 +76,7 @@ class WakeAuthenticator(
             if (System.nanoTime() - deadline >= 0) return untrusted ?: SshIssue.Timeout(SshPhase.CONNECT)
             val endpoint = config.copy(routerHost = address, alternateHosts = emptyList())
             val issue = attempt(endpoint)
-            if (remember && issue == null && address != last) routes.remember(config, env.key, address)
+            if (remember && issue == null && address != last) routes.remember(config, history, address)
             when {
                 remember && issue === SshIssue.LocalNetworkPermissionDenied -> needsPermission = true
                 remember && issue is SshIssue.HostKeyUnknown -> if (untrusted == null) untrusted = issue
@@ -186,9 +192,11 @@ class WakeAuthenticator(
         var method = 0
         var password: String? = null
         var key: ByteArray? = null
+        var snapshot: java.util.Properties? = null
 
         override fun close() {
             password = null
+            snapshot = null
             key?.fill(0)
             key = null
         }
@@ -202,24 +210,42 @@ class WakeAuthenticator(
         manual: String? = null,
         client: OpenWrtSshClient,
         round: RoundSecrets? = null,
+        useHistory: Boolean = false,
         attempt: suspend (String?, ByteArray?) -> SshIssue?
     ): SshIssue? {
-        for (method in methods) {
-            if (config.sshAuthMethod and method == 0) continue
+        // Only saved, multi-credential wakes participate. Scans, diagnosis,
+        // unsaved overrides and the single-credential path keep their original behavior.
+        val snapshot = if (useHistory && password == null && config.sshAuthMethod.countOneBits() > 1) {
+            round?.snapshot ?: try {
+                routes.awaitWrite()
+                credentialStore.snapshot().also { round?.snapshot = it }
+            } catch (error: Exception) {
+                return classifySshFailure(error, SshPhase.CREDENTIAL_READ, SshAuthMethod.PASSWORD)
+            }
+        } else null
+        val hint = if (snapshot != null) credentialStore.preferenceKey(config) else null
+        val previous = hint?.let { snapshot?.getProperty(it)?.toIntOrNull() }
+        val keyFirst = previous == WakeConfig.SSH_AUTH_MANUAL || previous == WakeConfig.SSH_AUTH_KEY
+        val order = if (previous == WakeConfig.SSH_AUTH_KEY) fileFirst else methods
+        // With two stored keys and no password, defer both to this endpoint's
+        // identity list. A failed route must not pin the next host to the first key.
+        val keysOnly = snapshot != null && config.sshAuthMethod and WakeConfig.SSH_AUTH_PASSWORD == 0
+        for (method in order) {
+            if (!keysOnly && config.sshAuthMethod and method == 0) continue
             if (round != null && round.method != 0 && round.method != method) continue
             ensureOperationActive()
             var error: SshIssue? = null
             var secret: String? = null
             val bytes = try {
-                if (round?.method == method) {
+                if (keysOnly) null else if (round?.method == method) {
                     secret = round.password
                     round.key
                 } else when (method) {
                     WakeConfig.SSH_AUTH_PASSWORD -> {
-                        secret = password ?: getPassword(config.id) { error = it }
+                        secret = password ?: credentialStore.password(config.id, snapshot) { error = it }
                         null
                     }
-                    WakeConfig.SSH_AUTH_MANUAL -> manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
+                    WakeConfig.SSH_AUTH_MANUAL -> manual?.encodeToByteArray() ?: credentialStore.readSecret(config.id, true, { error = it }, snapshot)
                     else -> {
                         val uri = fileUri ?: getPrivateKeyUri(config.id)
                         if (uri.isNullOrBlank()) null else appContext.readSshPrivateKey(uri)
@@ -231,14 +257,14 @@ class WakeAuthenticator(
                 return classifySshFailure(e, SshPhase.PRIVATE_KEY_READ, SshAuthMethod.PRIVATE_KEY)
             }
             error?.let { return it }
-            if (secret.isNullOrBlank() && bytes == null) continue
+            if (!keysOnly && secret.isNullOrBlank() && bytes == null) continue
             val deferred = if (config.sshAuthMethod.countOneBits() > 1) {
                 val parent = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
                 val offered = mutableListOf<ByteArray>()
-                methods.dropWhile { it != method }.drop(1).filter { config.sshAuthMethod and it != 0 }.map { next ->
+                order.dropWhile { it != method }.drop(1).filter { config.sshAuthMethod and it != 0 }.map { next ->
                     SessionKey(offered, next) {
                         if (next == WakeConfig.SSH_AUTH_MANUAL) {
-                            manual?.encodeToByteArray() ?: manualKey(config.id) { error = it }
+                            manual?.encodeToByteArray() ?: credentialStore.readSecret(config.id, true, { error = it }, snapshot)
                         } else {
                             val uri = fileUri ?: getPrivateKeyUri(config.id)
                             // Bridge the synchronous JSch callback to the cancellable SAF reader.
@@ -253,7 +279,15 @@ class WakeAuthenticator(
                 ensureOperationActive()
                 client.primaryKeySource = method.takeIf { bytes != null }
                 client.extraKeys = deferred
+                client.preferKeys = keyFirst
                 val failure = attempt(secret, bytes)
+                if (failure == null && snapshot != null && hint != null) {
+                    val actual = client.successfulAuth?.takeIf { it in methods }
+                    if (actual != previous) {
+                        val revision = snapshot.getProperty("revision.${config.id}")
+                        routes.enqueue { credentialStore.recordMethod(config.id, hint, revision, actual) }
+                    }
+                }
                 if (round != null && (failure.canTryNextHost() || failure is SshIssue.HostKeyUnknown)) {
                     round.method = method
                     round.password = secret
@@ -269,6 +303,7 @@ class WakeAuthenticator(
                 deferred.forEach { it.clear() }
                 client.extraKeys = emptyList()
                 client.primaryKeySource = null
+                client.preferKeys = false
             }
             return issue
         }
@@ -279,6 +314,7 @@ class WakeAuthenticator(
     }
 
     private companion object {
+        val fileFirst = intArrayOf(WakeConfig.SSH_AUTH_PASSWORD, WakeConfig.SSH_AUTH_KEY, WakeConfig.SSH_AUTH_MANUAL)
         val methods = intArrayOf(WakeConfig.SSH_AUTH_PASSWORD, WakeConfig.SSH_AUTH_MANUAL, WakeConfig.SSH_AUTH_KEY)
     }
 
@@ -306,11 +342,11 @@ class WakeAuthenticator(
     }
 
     fun savePrivateKeyUri(deviceId: String, uri: String) {
-        privateKeyStore.savePrivateKeyUri(deviceId, uri)
+        if (privateKeyStore.savePrivateKeyUri(deviceId, uri)) credentialStore.invalidateMethods(deviceId)
     }
 
     fun clearPrivateKey(deviceId: String) {
-        privateKeyStore.clearPrivateKey(deviceId)
+        if (privateKeyStore.clearPrivateKey(deviceId)) credentialStore.invalidateMethods(deviceId)
     }
 
     /**
