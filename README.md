@@ -4,13 +4,15 @@
 
 [简体中文](README.md) | [English](README_EN.md)
 
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84) ![APK](https://img.shields.io/badge/APK-4.53%20MiB-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-blue) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
+![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84) ![APK](https://img.shields.io/badge/APK-4.59%20MiB-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-blue) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
 
 CandyWake 是一款轻量的 Android 网络唤醒工具。无论在家中使用局域网，还是在外通过移动网络连接路由器，只需轻点首页熊猫，即可向已选设备发送唤醒请求。
 
 支持传统 Wake-on-LAN（WOL）和 SSH 远程唤醒，专注于快速响应、简洁操作、低资源占用和安全连接，不依赖常驻后台服务。
 
-**[下载最新正式版 APK](https://github.com/forMoneyUp/CandyWake/releases/latest)** · [官方网站](https://aibit.ltd/) · [问题反馈](https://github.com/forMoneyUp/CandyWake/issues)
+糖心唤醒是开源的 Android WOL 工具，支持 Wake on LAN 局域网唤醒、手机远程开机、批量唤醒及定时唤醒。应用在本机管理设备和凭据，无需注册或云端服务。局域网扫描支持发现设备和 MAC 地址，UDP 唤醒使用魔术包，也可通过 SSH 让 OpenWrt 路由器代发。1.1 支持 IPv4、IPv6 和域名，同一 SSH 主机可配置多个入口，各地址独立验证主机指纹。SSH 私钥认证支持手动录入和文件导入。
+
+**[下载 1.1 正式 APK](https://github.com/forMoneyUp/CandyWake/releases/download/v1.1/CandyWake-1.1-release.apk)** · [历史版本](https://github.com/forMoneyUp/CandyWake/releases) · [官方网站](https://aibit.ltd/) · [问题反馈](https://github.com/forMoneyUp/CandyWake/issues)
 
 ## 核心特性
 

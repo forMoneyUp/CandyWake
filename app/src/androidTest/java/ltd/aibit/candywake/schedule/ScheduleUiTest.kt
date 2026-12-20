@@ -271,14 +271,9 @@ class ScheduleUiTest {
         assertFalse(previous.plan.enabled)
         openEditor()
         dialogText(R.string.schedule_once).assertExists()
-        val tomorrow = Calendar.getInstance().apply { add(Calendar.DATE, 1) }
         dialogText(R.string.schedule_date).performScrollTo().performClick()
-        ui.onNodeWithContentDescription(formatScheduleDate(ctx, localDate(tomorrow.timeInMillis))).assertIsOn()
+        ui.onNodeWithContentDescription(formatScheduleDate(ctx, today)).assertIsOn()
         assertEquals(previous, plan())
-        // Deliberately choose today again to exercise the original expired-time guard.
-        if (today % 100 > localDate(tomorrow.timeInMillis) % 100)
-            ui.onNodeWithContentDescription(label(R.string.schedule_previous_month)).performClick()
-        ui.onNodeWithContentDescription(formatScheduleDate(ctx, today)).performClick()
         dialogText(R.string.confirm).performClick()
         ui.onNodeWithContentDescription(label(R.string.schedule_plan_enabled)).performScrollTo().performClick()
         dialogText(R.string.schedule_save).assertIsNotEnabled()

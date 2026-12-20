@@ -54,10 +54,13 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
         releaseTemporaryKey(previous)
     }
 
-    private fun releasePendingPick(pick: TemporaryKeyUri?) {
+    private fun releasePendingPick(
+        pick: TemporaryKeyUri?,
+        pendingCommit: Boolean = false
+    ) {
         if (pick == null || pendingPickKey !== pick) return
         pendingPickKey = null
-        releaseTemporaryKey(pick)
+        releaseTemporaryKey(pick, pendingCommit)
     }
 
     private fun commitPendingPick(pick: TemporaryKeyUri?) {
@@ -669,7 +672,7 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                             val mask = host.saveCredential(deviceId, uri = uriString)
                             if (!isActive || picked?.released == true || deviceId != editingDeviceId) {
                                 bytes.fill(0)
-                                releasePendingPick(picked)
+                                releasePendingPick(picked, pendingCommit = true)
                                 return@launch
                             }
                             if (mask == null) {
@@ -698,10 +701,16 @@ internal class EditorInteraction(private val host: ActivityInteractions, val tas
                             )
                         )
                     } catch (e: java.util.concurrent.CancellationException) {
-                        releasePendingPick(picked)
+                        releasePendingPick(
+                            picked,
+                            pendingCommit = phase == SshPhase.CREDENTIAL_WRITE
+                        )
                         throw e
                     } catch (e: Exception) {
-                        releasePendingPick(picked)
+                        releasePendingPick(
+                            picked,
+                            pendingCommit = phase == SshPhase.CREDENTIAL_WRITE
+                        )
                         wakeProgramScanResult = WakeProgramScanResult.Problem(
                             classifySshFailure(e, phase, SshAuthMethod.PRIVATE_KEY)
                         )

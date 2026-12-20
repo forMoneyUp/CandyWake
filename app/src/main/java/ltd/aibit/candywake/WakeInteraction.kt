@@ -169,7 +169,7 @@ internal class WakeInteraction(private val host: ActivityInteractions, private v
                         WakeConfig.SSH_AUTH_PASSWORD -> R.string.ssh_used_password
                         WakeConfig.SSH_AUTH_MANUAL -> R.string.ssh_used_manual
                         WakeConfig.SSH_AUTH_KEY -> R.string.ssh_used_file
-                        ltd.aibit.candywake.ssh.MULTI_FACTOR -> R.string.ssh_used_multi
+                        MULTI_FACTOR -> R.string.ssh_used_multi
                         else -> R.string.ssh_used_other
                     }
                     onMessage(wakeResources.getString(R.string.ssh_wake_sent, deviceName,
@@ -605,7 +605,7 @@ internal suspend fun ActivityInteractions.interactiveWake(
         }
         denied = alreadyDenied || (needsAccess && !executor.hasLocalNetworkPermission())
     }
-    if (missing == null || missing.isEmpty()) {
+    if (missing.isNullOrEmpty()) {
         if (missing != null && !denied) withContext(Dispatchers.IO) {
             credentials.markReviewed(config, context.sshRoute(emptyList()).key)
         }
@@ -632,8 +632,11 @@ internal suspend fun ActivityInteractions.interactiveWake(
             val timeout = (left / (targets.size - index)).coerceIn(1, OpenWrtSshClient.CONNECT_TIMEOUT_MS.toLong())
             val single = config.copy(routerHost = address, alternateHosts = emptyList())
             var issue: SshIssue? = null
-            val finished = withTimeoutOrNull(timeout) {
-                issue = client.inspectHostKey(single, timeout.toInt(), if (confirm) found.getValue(address) else null)
+            val finished = withTimeoutOrNull(timeout.milliseconds) {
+                issue = client.inspectHostKey(
+                    single, timeout.toInt(),
+                    if (confirm) found.getValue(address) else null
+                )
                 true
             }
             val checked = if (finished == true) issue else SshIssue.Timeout(SshPhase.CONNECT)

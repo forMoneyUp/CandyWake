@@ -12,13 +12,13 @@ class WakePlanTest {
     @Test fun editorOnlyRefreshesExpiredOneShotWithoutEnablingOrTouchingHistory() {
         val old = WakePlan(8, 1, RepeatRule.ONCE, setOf(20261230), enabled = false)
         assertEquals(listOf(20261231), old.editorDates(at("2026-12-31T08:00:59Z"), utc))
-        assertEquals(listOf(20270101), old.editorDates(at("2026-12-31T08:01:00Z"), utc))
+        assertEquals(listOf(20261231), old.editorDates(at("2026-12-31T08:01:00Z"), utc))
         assertEquals(setOf(20261230), old.dates)
         assertFalse(old.enabled)
         assertEquals(listOf(20261230), old.editorDates(at("2026-12-01T11:00:00Z"), utc))
         assertEquals(listOf(20261230), old.copy(repeat = RepeatRule.DATES)
             .editorDates(at("2026-12-31T08:01:00Z"), utc))
-        assertEquals(listOf(20260309), old.copy(hour = 2, dates = setOf(20260307))
+        assertEquals(listOf(20260308), old.copy(hour = 2, dates = setOf(20260307))
             .editorDates(at("2026-03-08T06:00:00Z"), TimeZone.getTimeZone("America/New_York")))
     }
 

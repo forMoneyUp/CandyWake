@@ -87,9 +87,14 @@ private object TileWake {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 refresh(app)
-                val result = withTimeoutOrNull(TILE_TIMEOUT) {
-                    withContext(Dispatchers.IO) { app.executeWake() }
-                } ?: TileResult(app.getString(R.string.tile_wake_timeout))
+                val result = try {
+                    withTimeoutOrNull(TILE_TIMEOUT) {
+                        withContext(Dispatchers.IO) { app.executeWake() }
+                    } ?: TileResult(app.getString(R.string.tile_wake_timeout))
+                } catch (e: Exception) {
+                    ltd.aibit.candywake.util.rethrowCancellation(e)
+                    TileResult(app.getString(R.string.wake_failed))
+                }
                 label = result.label
                 refresh(app)
                 val receiver = foregroundTileReceiver

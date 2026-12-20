@@ -4,13 +4,15 @@
 
 [简体中文](README.md) | [English](README_EN.md)
 
-![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84) ![APK](https://img.shields.io/badge/APK-4.53%20MiB-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-blue) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
+![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84) ![APK](https://img.shields.io/badge/APK-4.59%20MiB-blue) ![License](https://img.shields.io/badge/License-Apache--2.0-blue) ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF)
 
 CandyWake is a lightweight Android network wake-up utility. Whether you are on your home network or connecting to your router remotely over mobile data, simply tap the panda to send wake-up requests to your selected devices.
 
 It supports traditional Wake-on-LAN (WOL) and SSH-based remote wake-up, with a focus on fast responses, simple operation, low resource usage, and secure connections, without relying on permanently running background services.
 
-**[Download the Latest APK](https://github.com/forMoneyUp/CandyWake/releases/latest)** · [Official Website](https://aibit.ltd/) · [Report an Issue](https://github.com/forMoneyUp/CandyWake/issues)
+CandyWake is an open-source Android WOL app for local and remote wake-up. It includes a LAN scanner for discovering devices and MAC addresses, UDP magic packets, batch wake and scheduled wake. SSH Wake on LAN supports OpenWrt and other compatible hosts over IPv4, IPv6 or DNS names. Version 1.1 supports multiple addresses for the same SSH host, independent host-key verification, and SSH private-key authentication with pasted or imported keys. Configuration stays on the device and requires no account or cloud service.
+
+**[Download the 1.1 APK](https://github.com/forMoneyUp/CandyWake/releases/download/v1.1/CandyWake-1.1-release.apk)** · [Release history](https://github.com/forMoneyUp/CandyWake/releases) · [Official Website](https://aibit.ltd/) · [Report an Issue](https://github.com/forMoneyUp/CandyWake/issues)
 
 ## Highlights
 

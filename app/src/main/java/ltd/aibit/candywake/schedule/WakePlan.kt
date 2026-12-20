@@ -70,8 +70,7 @@ internal fun WakePlan?.editorDates(now: Long, zone: TimeZone = TimeZone.getDefau
     if (this == null || !repeat.usesDates) return listOf(localDate(now, zone))
     if (repeat == RepeatRule.DATES) return dates.sorted()
     if (dates.isNotEmpty() && copy(enabled = true).nextAfter(now, zone) != null) return dates.toList()
-    val nearest = WakePlan(hour, minute, RepeatRule.DAILY).nextAfter(now, zone)
-    return listOf(localDate(nearest ?: now, zone))
+    return listOf(localDate(now, zone))
 }
 
 private val utc = TimeZone.getTimeZone("UTC")

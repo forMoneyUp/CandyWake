@@ -2,7 +2,6 @@ package ltd.aibit.candywake.wake
 import android.os.VibratorManager
 import ltd.aibit.candywake.util.ensureOperationActive
 import ltd.aibit.candywake.util.rethrowCancellation
-import ltd.aibit.candywake.ssh.readSshPrivateKey
 import android.content.Context
 import ltd.aibit.candywake.R
 import ltd.aibit.candywake.model.WakeConfig
@@ -10,10 +9,6 @@ import ltd.aibit.candywake.ssh.OpenWrtSshClient
 import ltd.aibit.candywake.ssh.canTryNextHost
 import ltd.aibit.candywake.ssh.SshIssue
 import ltd.aibit.candywake.ssh.SshExecutionResult
-import ltd.aibit.candywake.ssh.SshAuthMethod
-import ltd.aibit.candywake.ssh.SshPhase
-import ltd.aibit.candywake.ssh.SshConfigError
-import ltd.aibit.candywake.ssh.classifySshFailure
 import ltd.aibit.candywake.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

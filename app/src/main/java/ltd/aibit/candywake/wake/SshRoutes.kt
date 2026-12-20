@@ -73,8 +73,11 @@ internal data class SshRoute(val link: Link, val vpn: Boolean, val ranks: Map<St
 
 private fun LinkProperties.directlyReaches(ip: InetAddress): Boolean =
     linkAddresses.any { (it.address is Inet6Address) == (ip is Inet6Address) } &&
-        routes.any { it.destination.prefixLength > 1 && !it.hasGateway() && it.matches(ip) }
-
+            routes.any {
+                it.destination.prefixLength > 1 &&
+                        (it.gateway?.isAnyLocalAddress != false) &&
+                        it.matches(ip)
+            }
 // Rank physical links independently of per-destination socket binding.
 // VPN lockdown, exclusions and split tunnels always use Android routing.
 internal fun Context.sshRoute(hosts: List<String>): SshRoute {
@@ -130,7 +133,7 @@ internal fun Context.sshRoute(hosts: List<String>): SshRoute {
             val local = ip.isLinkLocalAddress || ip.isSiteLocalAddress ||
                 (v6 && (ip.address[0].toInt() and 0xfe) == 0xfc)
             ranks[host] = sshRank(link, vpn, v6, local, source && route != null,
-                specific, specific && !route!!.hasGateway())
+                specific, specific && (route?.gateway?.isAnyLocalAddress != false))
         }
         SshRoute(link, vpn, ranks)
     } catch (_: SecurityException) { unknown }

@@ -128,8 +128,8 @@ class WakeAuthenticator(
 
         return if (config.sshAuthMethod == WakeConfig.SSH_AUTH_KEY) {
             val uri = try { privateKeyStore.getPrivateKeyUri(config.id) } catch (error: Exception) {
-                return Result.Problem(ltd.aibit.candywake.ssh.classifySshFailure(error,
-                    ltd.aibit.candywake.ssh.SshPhase.CREDENTIAL_READ, SshAuthMethod.PRIVATE_KEY))
+                return Result.Problem(classifySshFailure(error,
+                    SshPhase.CREDENTIAL_READ, SshAuthMethod.PRIVATE_KEY))
             }
             if (uri.isNullOrBlank()) {
                 Result.Problem(SshIssue.MissingCredential(SshAuthMethod.PRIVATE_KEY))
@@ -663,7 +663,8 @@ internal fun Context.sshIssueMessage(issue: SshIssue, owner: AuthOwner = AuthOwn
     )
     is SshIssue.Timeout -> getString(if (owner == AuthOwner.SCAN) R.string.wake_scan_timeout else R.string.ssh_exec_timeout)
     is SshIssue.ReadLimitExceeded -> getString(
-        if (issue.source == ltd.aibit.candywake.ssh.SshReadSource.PRIVATE_KEY) R.string.ssh_private_key_too_large else R.string.ssh_output_too_large,
+        if (issue.source == SshReadSource.PRIVATE_KEY)
+            R.string.ssh_private_key_too_large else R.string.ssh_output_too_large,
         issue.limitBytes / 1024
     )
     is SshIssue.PrivateKeyFailure -> getString(R.string.ssh_key_read_failed)
